@@ -121,7 +121,7 @@ it.each([
   );
 });
 
-it("renders verified live values, explicit gaps, deduplicated IDs and pending history", () => {
+it("renders verified live values, explicit gaps and deduplicated IDs", () => {
   const html = renderToStaticMarkup(<OverviewContent scope={state(scope)} usage={state(usage)} />);
   expect(html).toContain("local-provider");
   expect(html).toContain("0.00005 mCPU");
@@ -129,7 +129,6 @@ it("renders verified live values, explicit gaps, deduplicated IDs and pending hi
   expect(html).toContain("Monitored service instances");
   expect(html).toContain("Ephemeral storage used");
   expect(html).toContain("Unavailable");
-  expect(html).toContain("Historical charts are pending");
   expect(html).not.toContain("Demo · Operational");
   expect(html).not.toContain("Top Resource-Consuming Applications");
 });

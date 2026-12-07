@@ -35,7 +35,7 @@ const nodeByteFields = [
 const timestamp =
   /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
-function object(value: unknown, name: string): Record<string, unknown> {
+export function object(value: unknown, name: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new MonitoringValidationError(name);
   return value as Record<string, unknown>;
@@ -50,7 +50,7 @@ function identifier(value: unknown, name: string, seen?: Set<string>): asserts v
   if (seen.has(id)) throw new MonitoringValidationError(`duplicate ${name}`);
   seen.add(id);
 }
-function text(value: unknown, name: string): void {
+export function text(value: unknown, name: string): void {
   if (typeof value !== "string") throw new MonitoringValidationError(name);
 }
 function status(value: unknown, allowed: string[], name: string): void {
@@ -59,6 +59,9 @@ function status(value: unknown, allowed: string[], name: string): void {
 }
 function optionalTimestamp(value: unknown, name: string): void {
   if (value === undefined || value === null) return;
+  awareTimestamp(value, name);
+}
+export function awareTimestamp(value: unknown, name: string): asserts value is string {
   const match = typeof value === "string" && timestamp.exec(value);
   if (!match) throw new MonitoringValidationError(name);
   const [, yearText, monthText, dayText] = match;
@@ -73,15 +76,15 @@ function nullableText(value: unknown, name: string): void {
   if (value !== undefined && value !== null && typeof value !== "string")
     throw new MonitoringValidationError(name);
 }
-function measurement(value: unknown, name: string): void {
+export function measurement(value: unknown, name: string): asserts value is number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
     throw new MonitoringValidationError(name);
 }
-function count(value: unknown, name: string): asserts value is number {
+export function count(value: unknown, name: string): asserts value is number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0)
     throw new MonitoringValidationError(name);
 }
-function resourceMeasurement(value: unknown, key: string, name: string) {
+export function resourceMeasurement(value: unknown, key: string, name: string) {
   if (byteFields.includes(key)) count(value, name);
   else measurement(value, name);
 }
@@ -97,19 +100,23 @@ function measurementMetadata(value: Record<string, unknown>, name: string): void
   optionalTimestamp(value.observed_at, `${name}.observed_at`);
   optionalTimestamp(value.evaluated_at, `${name}.evaluated_at`);
   nullableText(value.window, `${name}.window`);
-  if (value.metric_details !== undefined) {
-    for (const [key, detail] of Object.entries(
-      object(value.metric_details, `${name}.metric_details`),
-    )) {
-      const row = object(detail, `${name}.metric_details.${key}`);
-      status(row.status, metricStatuses, `${name}.metric_details.${key}.status`);
-      nullableText(row.reason, `${name}.metric_details.${key}.reason`);
-      optionalTimestamp(
-        row.prometheus_sample_at,
-        `${name}.metric_details.${key}.prometheus_sample_at`,
-      );
-    }
+  if (value.metric_details !== undefined) metricDetails(value.metric_details, name);
+}
+
+export function metricDetails(value: unknown, name: string): void {
+  for (const [key, detail] of Object.entries(object(value, `${name}.metric_details`))) {
+    const row = object(detail, `${name}.metric_details.${key}`);
+    status(row.status, metricStatuses, `${name}.metric_details.${key}.status`);
+    nullableText(row.reason, `${name}.metric_details.${key}.reason`);
+    optionalTimestamp(
+      row.prometheus_sample_at,
+      `${name}.metric_details.${key}.prometheus_sample_at`,
+    );
   }
+}
+
+export function usageStatus(value: unknown, name: string): void {
+  status(value, usageStatuses, name);
 }
 
 export function parseMonitoringScope(value: unknown): MonitoringScope {

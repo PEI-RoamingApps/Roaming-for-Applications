@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { HistoricalMonitoring } from "../components/HistoricalMonitoring";
 import { MonitoredWorkloads } from "../components/MonitoredWorkloads";
 import { MetricCard } from "../components/MetricCard";
 import { useMonitoringEndpoint, type MonitoringSnapshot } from "../hooks/useMonitoringEndpoint";
@@ -36,15 +38,35 @@ export function OverviewPage({ scope }: { scope: Endpoint<MonitoringScope> }) {
     isAmbiguousScope(scope.data) ? null : "operator-usage",
     loadOperatorUsage,
   );
-  return <OverviewContent scope={scope} usage={usage} />;
+  const provider = scope.data?.provider_id;
+  const ambiguous =
+    isAmbiguousScope(scope.data) ||
+    (!!provider && !!usage.data && usage.data.dimension_id !== provider);
+  return (
+    <OverviewContent
+      scope={scope}
+      usage={usage}
+      history={
+        <HistoricalMonitoring
+          target={provider && !ambiguous ? { dimension: "operator", id: provider } : null}
+          unavailableMessage={
+            ambiguous ? "Operator history requires an unambiguous provider scope." : undefined
+          }
+          historyHref="#/history"
+        />
+      }
+    />
+  );
 }
 
 export function OverviewContent({
   scope,
   usage,
+  history,
 }: {
   scope: Endpoint<MonitoringScope>;
   usage: Endpoint<CurrentUsage>;
+  history?: ReactNode;
 }) {
   const ambiguous = isAmbiguousScope(scope.data);
   const mismatchedProvider =
@@ -209,16 +231,7 @@ export function OverviewContent({
           availability are not reported here.
         </p>
       </section>
-      <section className="mt-8" aria-labelledby="history-title">
-        <h2 id="history-title" className="section-title">
-          Resource history
-        </h2>
-        <div className="chart-card mt-3 p-6">
-          <p className="text-sm text-zinc-600">
-            Historical charts are pending integration with the monitoring history API.
-          </p>
-        </div>
-      </section>
+      {history}
       <MonitoredWorkloads workloads={current?.workloads ?? null} />
     </>
   );

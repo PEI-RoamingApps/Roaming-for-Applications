@@ -1,3 +1,4 @@
+import { HistoricalMonitoring } from "../components/HistoricalMonitoring";
 import { MetricCard } from "../components/MetricCard";
 import { MonitoredWorkloads } from "../components/MonitoredWorkloads";
 import { MonitoringStatus } from "../components/MonitoringStatus";
@@ -178,14 +179,10 @@ function LiveZoneDetailsPage({
       </section>
 
       <ZoneNodeMonitoring zoneId={zone.id} />
-      <section className="mt-8" aria-labelledby="zone-history-title">
-        <h2 id="zone-history-title" className="section-title">
-          Resource history
-        </h2>
-        <div className="chart-card mt-3">
-          <p className="text-sm text-zinc-600">Historical charts are pending integration.</p>
-        </div>
-      </section>
+      <HistoricalMonitoring
+        target={{ dimension: "zone", id: zone.id }}
+        historyHref={`#/history/${zone.id}`}
+      />
       <MonitoredWorkloads workloads={usage?.workloads ?? null} />
     </>
   );

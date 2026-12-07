@@ -23,7 +23,8 @@ Available commands:
 - Expandable/collapsible navigation.
 - Live Availability Zones list with lifecycle filtering and search by name or UUID.
 - Live zone details with verified workload consumption and per-node infrastructure readings for a selected control path.
-- Federation, History and Settings have clearly labeled placeholders.
+- Operator and zone resource history with verified charts, custom ranges, and period comparisons.
+- Federation and Settings have clearly labeled placeholders.
 
 The Overview and Availability Zones use live OEG monitoring data after Portal operator authentication. OEG enforces authorization on its monitoring endpoints. Demo zone pages can be enabled only during local development with `VITE_MONITORING_DEMO_MODE=true`.
 
@@ -51,7 +52,7 @@ The last successful usage response records when the browser accepted a validated
 
 The test suite includes mounted React tests in jsdom with controlled Portal and OEG responses and simulated time, plus unit tests for payload validation and metric mapping. These tests cover request races, authorization recovery, and rendering. Deployed Portal and OEG behavior still requires environment verification.
 
-Historical charts, scheduling availability, platform health, commercial application names and federation ownership require separate integrations. Ephemeral storage measures temporary workload storage. Other production pages indicate where live data is pending.
+Scheduling availability, platform health, commercial application names and federation ownership require separate integrations. Ephemeral storage measures temporary workload storage. Other production pages indicate where live data is pending.
 
 ## Live Availability Zones and infrastructure nodes
 
@@ -61,14 +62,25 @@ SRM discovers control paths from active compute bindings. It selects a sole acti
 
 CPU and memory show usage, capacity and allocatable separately. The utilization denominator is the positive capacity reported for that node. The usage and capacity must both be verified. Per-metric quality can establish verification for a partial node, and an available node sample can supply values without per-metric detail. Readings above 100% remain visible. Allocatable is the reported Kubernetes quantity. Usage, requests, reservations and scheduling availability are distinct. Filesystem capacity, used, free and available describe the reported mountpoint. Workload ephemeral storage is a separate measurement.
 
-The active adapter determines which readings and timestamps are available. Node monitoring distinguishes absent paths, unsupported adapters, failed collection, empty inventories and partial responses. The interface preserves measured zeros and marks missing readings unavailable. It shows observation, evaluation and individual sample times when reported. C.5 covers historical charts. C.6 covers commercial application identity and federation ownership.
+The active adapter determines which readings and timestamps are available. Node monitoring distinguishes absent paths, unsupported adapters, failed collection, empty inventories and partial responses. The interface preserves measured zeros and marks missing readings unavailable. It shows observation, evaluation and individual sample times when reported. C.6 covers commercial application identity and federation ownership.
+
+## Historical resource usage and period comparisons
+
+Overview and zone details load history when a preset is selected. The History page starts with one hour of operator history, supports switching to a local zone, and offers custom UTC date and time inputs. The 15-minute, 1-hour, 24-hour and 7-day presets use 30-, 30-, 120- and 600-second steps, respectively. A range includes its starting point and each subsequent step through its end. At most 3,000 evaluation points are allowed. Custom ranges use a whole-second step of at least 30 seconds, increased as needed. The selected resolution and point count are displayed.
+
+Comparisons use equal-duration periods and a shared step under a combined 3,000-point limit. The default baseline starts one period earlier and ends one evaluation step before the current start, so the two inclusive grids share no points. Custom comparisons accept two equal-duration UTC ranges. Differences come from SRM and represent current minus baseline. Percentage change is unavailable when the verified baseline is zero or missing.
+
+Dates are captured when a preset is selected or custom dates are applied. Refresh repeats that fixed query. Select a preset again to move it to the latest window. History does not poll, and switching between usage and comparison cancels the previous request. Changes to time, scope, or session invalidate the old result. A transient failure can leave the last validated response for the same query visible with a stale indication. The response time records when the dashboard fetched the data. Evaluation and source sample times describe the measurements themselves.
+
+Charts use SVG with the existing React stack. They show verified CPU in millicores, memory and ephemeral storage in IEC units, and receive and transmit rates in IEC units per second. A verified point needs an available metric and complete coverage of a positive expected workload count. Missing and provisional points break the line. The underlying data table identifies gaps, zero readings and provisional values. Verified and provisional statistics are displayed separately from the backend without recalculating averages. History has no capacity denominator for utilization percentages. Prometheus telemetry retention, workload lifetimes and upstream query budgets limit how much history can be collected. The dashboard can show unavailable or incomplete measurements even when the requested range is valid.
 
 ## Code organization
 
 - `src/lib/monitoringValidation.ts` validates the OEG scope, current workload usage and node responses at runtime.
 - `src/lib/liveMonitoring.ts` loads validated responses and maps verified values to display units, inventory counts and node utilization.
 - `src/hooks/useMonitoringEndpoint.ts` manages query keys, polling, cancellation and refresh. `src/hooks/monitoringAccess.tsx` coordinates invalidation across monitoring queries.
-- `src/pages/OverviewPage.tsx` renders the live Overview and the pending history state.
+- `src/pages/OverviewPage.tsx` renders the Overview, with history loaded on selection.
+- `src/components/HistoricalMonitoring.tsx` and `src/pages/HistoryPage.tsx` share historical retrieval, charts and statistics. `src/lib/historicalValidation.ts` checks response identity, times, coverage and statistics.
 - `src/pages/LiveZonesPage.tsx`, `src/pages/LiveZoneDetailsPage.tsx` and `src/components/ZoneNodeMonitoring.tsx` render the live zone inventory and selected infrastructure measurements.
 - `src/pages/DemoZonesRoute.tsx` loads the existing demo components and fixtures through a development-only import.
 

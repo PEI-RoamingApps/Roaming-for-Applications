@@ -37,6 +37,7 @@ function initialSnapshot<T>(): MonitoringSnapshot<T> {
 
 type WatchOptions = {
   signal?: AbortSignal;
+  refreshPolicy?: "live" | "on-demand";
   onAuthorized?: () => void;
   onAuthorizationFailure?: (error: MonitoringError) => void;
 };
@@ -44,9 +45,11 @@ type WatchOptions = {
 export function watchMonitoring<T>(
   load: (signal: AbortSignal) => Promise<T>,
   onSnapshot: (state: MonitoringSnapshot<T>) => void,
-  { signal, onAuthorized, onAuthorizationFailure }: WatchOptions = {},
+  { signal, onAuthorized, onAuthorizationFailure, refreshPolicy = "live" }: WatchOptions = {},
 ) {
   let active = true;
+  let started = false;
+  const live = refreshPolicy === "live";
   let request: AbortController | null = null;
   let timeout: number | undefined;
   let staleTimer: number | undefined;
@@ -74,6 +77,7 @@ export function watchMonitoring<T>(
 
   function refresh() {
     if (!active || signal?.aborted || request || document.visibilityState === "hidden") return;
+    started = true;
     const current = new AbortController();
     request = current;
     publish({
@@ -83,7 +87,9 @@ export function watchMonitoring<T>(
       stale:
         snapshot.data !== null &&
         (snapshot.stale ||
-          (snapshot.updatedAt !== null && Date.now() - snapshot.updatedAt >= MONITORING_STALE_MS)),
+          (live &&
+            snapshot.updatedAt !== null &&
+            Date.now() - snapshot.updatedAt >= MONITORING_STALE_MS)),
     });
     timeout = window.setTimeout(() => {
       if (!finish(current)) return;
@@ -100,10 +106,12 @@ export function watchMonitoring<T>(
         (data) => {
           if (!finish(current)) return;
           window.clearTimeout(staleTimer);
-          staleTimer = window.setTimeout(
-            () => publish({ ...snapshot, stale: true }),
-            MONITORING_STALE_MS,
-          );
+          if (live) {
+            staleTimer = window.setTimeout(
+              () => publish({ ...snapshot, stale: true }),
+              MONITORING_STALE_MS,
+            );
+          }
           publish({
             data,
             updatedAt: Date.now(),
@@ -121,9 +129,9 @@ export function watchMonitoring<T>(
   }
 
   const onVisible = () => {
-    if (document.visibilityState === "visible") refresh();
+    if (document.visibilityState === "visible" && (live || !started)) refresh();
   };
-  const timer = window.setInterval(refresh, MONITORING_POLL_MS);
+  const timer = live ? window.setInterval(refresh, MONITORING_POLL_MS) : undefined;
   function stop() {
     active = false;
     request?.abort();
@@ -144,6 +152,7 @@ export function watchMonitoring<T>(
 export function useMonitoringEndpoint<T>(
   queryKey: string | null,
   load: (signal: AbortSignal) => Promise<T>,
+  refreshPolicy: WatchOptions["refreshPolicy"] = "live",
 ) {
   const access = useContext(MonitoringAccess);
   if (!access) throw new Error("Monitoring endpoints require an operator session");
@@ -169,6 +178,7 @@ export function useMonitoringEndpoint<T>(
       (snapshot) => setResult({ key: queryKey, signal, snapshot }),
       {
         signal,
+        refreshPolicy,
         onAuthorized: () => access.authorized(queryKey),
         onAuthorizationFailure: (error) => access.authorizationFailed(queryKey, error, signal),
       },
@@ -178,7 +188,7 @@ export function useMonitoringEndpoint<T>(
       watcher.stop();
       refreshRef.current = () => {};
     };
-  }, [access, queryKey, signal, checking, blockedError]);
+  }, [access, queryKey, signal, checking, blockedError, refreshPolicy]);
 
   const refresh = useCallback(() => {
     if (queryKey === null) return;

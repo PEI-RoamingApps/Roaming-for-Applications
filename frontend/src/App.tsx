@@ -7,6 +7,7 @@ import { OverviewPage } from './pages/OverviewPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { LiveZonesPage } from './pages/LiveZonesPage'
 import { LiveZoneDetailsRoute } from './pages/LiveZoneDetailsPage'
+import { HistoryPage } from './pages/HistoryPage'
 
 const routes: Route[] = ['overview', 'zones', 'federation', 'history', 'settings']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
@@ -15,6 +16,7 @@ const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DE
 
 function routeFor(fragment: string): Route {
   if (fragment === 'zones' || fragment.startsWith('zones/')) return 'zones'
+  if (fragment.startsWith('history/')) return 'history'
   return routes.find(route => route === fragment) ?? 'overview'
 }
 
@@ -34,6 +36,7 @@ export default function App() {
   const fragment = useHashLocation()
   const route = routeFor(fragment)
   const zoneId = fragment.startsWith('zones/') ? fragment.slice('zones/'.length) : ''
+  const historyZoneId = fragment.startsWith('history/') ? fragment.slice('history/'.length) : ''
   const liveZone = !DemoZonesRoute && zoneId ? scope.data?.zones.find(item => item.id.toLowerCase() === zoneId) : undefined
   const zoneName = liveZone?.name
   const [expanded, setExpanded] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
@@ -79,6 +82,8 @@ export default function App() {
         <div className="mx-auto max-w-[1460px]">
           {route === 'overview' ? (
             <OverviewPage scope={scope} />
+          ) : route === 'history' ? (
+            <HistoryPage scope={scope} zoneId={historyZoneId} />
           ) : route === 'zones' ? (
             DemoZonesRoute ? (
               <Suspense fallback={<p role="status">Loading zone preview…</p>}>
@@ -90,7 +95,7 @@ export default function App() {
               <LiveZonesPage scope={scope} />
             )
           ) : (
-            <PlaceholderPage route={route as Exclude<Route, 'overview' | 'zones'>} />
+            <PlaceholderPage route={route} />
           )}
         </div>
       </main>
