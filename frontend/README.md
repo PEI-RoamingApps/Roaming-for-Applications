@@ -21,12 +21,11 @@ Available commands:
 ## What is implemented
 
 - Expandable/collapsible navigation.
-- Availability Zones overview with resource summaries, filtering and sorting.
-- Zone Details with resource monitoring, historical charts,
-  workload consumption and Kubernetes node information.
+- Live Availability Zones list with lifecycle filtering and search by name or UUID.
+- Live zone details with verified workload consumption and per-node infrastructure readings for a selected control path.
 - Federation, History and Settings have clearly labeled placeholders.
 
-**Important:** The Overview uses live OEG monitoring data after Portal operator authentication. Zone details and historical charts are pending integration. OEG enforces authorization on its monitoring endpoints. Demo zone pages can be enabled only during local development with `VITE_MONITORING_DEMO_MODE=true`.
+The Overview and Availability Zones use live OEG monitoring data after Portal operator authentication. OEG enforces authorization on its monitoring endpoints. Demo zone pages can be enabled only during local development with `VITE_MONITORING_DEMO_MODE=true`.
 
 ## Portal session and dashboard proxy
 
@@ -54,13 +53,24 @@ The test suite includes mounted React tests in jsdom with controlled Portal and 
 
 Historical charts, scheduling availability, platform health, commercial application names and federation ownership require separate integrations. Ephemeral storage measures temporary workload storage. Other production pages indicate where live data is pending.
 
+## Live Availability Zones and infrastructure nodes
+
+The Zones list and direct `#/zones/<uuid>` links use the same local monitoring scope as the Overview. The list shows lifecycle and domain metadata without fetching usage for each zone. After the scope confirms membership, the details page requests current zone workload usage and node monitoring. Removal from the refreshed scope cancels those requests and closes the details view. Zone aggregates are limited to verified workload measurements with complete contributor coverage. The service instance count deduplicates IDs reported in the workload inventory.
+
+SRM discovers control paths from active compute bindings. It selects a sole active path automatically. When several paths are returned, choose one to view its measurements. Changing zones or paths cancels the previous request and clears its readings. The dashboard polls only the selected node query and allows discovery to be retried if the selected path disappears. A path can serve multiple zones, so capacity is shown per node for that path. The dashboard neither combines capacities across paths nor calculates a zone capacity total.
+
+CPU and memory show usage, capacity and allocatable separately. The utilization denominator is the positive capacity reported for that node. The usage and capacity must both be verified. Per-metric quality can establish verification for a partial node, and an available node sample can supply values without per-metric detail. Readings above 100% remain visible. Allocatable is the reported Kubernetes quantity. Usage, requests, reservations and scheduling availability are distinct. Filesystem capacity, used, free and available describe the reported mountpoint. Workload ephemeral storage is a separate measurement.
+
+The active adapter determines which readings and timestamps are available. Node monitoring distinguishes absent paths, unsupported adapters, failed collection, empty inventories and partial responses. The interface preserves measured zeros and marks missing readings unavailable. It shows observation, evaluation and individual sample times when reported. C.5 covers historical charts. C.6 covers commercial application identity and federation ownership.
+
 ## Code organization
 
-- `src/lib/monitoringValidation.ts` validates the OEG scope and current usage responses at runtime.
-- `src/lib/liveMonitoring.ts` maps verified monitoring values to Overview units and inventory counts.
+- `src/lib/monitoringValidation.ts` validates the OEG scope, current workload usage and node responses at runtime.
+- `src/lib/liveMonitoring.ts` loads validated responses and maps verified values to display units, inventory counts and node utilization.
 - `src/hooks/useMonitoringEndpoint.ts` manages query keys, polling, cancellation and refresh. `src/hooks/monitoringAccess.tsx` coordinates invalidation across monitoring queries.
 - `src/pages/OverviewPage.tsx` renders the live Overview and the pending history state.
-- `src/data/demoData.ts` and the existing demo components remain for the explicit development-only zone preview.
+- `src/pages/LiveZonesPage.tsx`, `src/pages/LiveZoneDetailsPage.tsx` and `src/components/ZoneNodeMonitoring.tsx` render the live zone inventory and selected infrastructure measurements.
+- `src/pages/DemoZonesRoute.tsx` loads the existing demo components and fixtures through a development-only import.
 
 ## Design and privacy notes
 

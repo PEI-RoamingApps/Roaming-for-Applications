@@ -22,6 +22,8 @@ export type MonitoringSnapshot<T> = {
   stale: boolean;
 };
 
+export type MonitoringEndpoint<T> = ReturnType<typeof useMonitoringEndpoint<T>>;
+
 function initialSnapshot<T>(): MonitoringSnapshot<T> {
   return {
     data: null,

@@ -1,4 +1,4 @@
-import type { CurrentUsage, MonitoringScope } from "../types/monitoringApi";
+import type { CurrentUsage, MonitoringScope, NodeUsageResponse } from "../types/monitoringApi";
 
 export class MonitoringValidationError extends Error {
   constructor(message: string) {
@@ -22,6 +22,16 @@ const resourceKeys = [
   "network_rx_bytes_per_second",
   "network_tx_bytes_per_second",
 ];
+const nodeCpuFields = ["cpu_millicores", "cpu_capacity_millicores", "cpu_allocatable_millicores"];
+const nodeByteFields = [
+  "memory_bytes",
+  "memory_capacity_bytes",
+  "memory_allocatable_bytes",
+  "storage_capacity_bytes",
+  "storage_used_bytes",
+  "storage_free_bytes",
+  "storage_available_bytes",
+];
 const timestamp =
   /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
@@ -30,8 +40,11 @@ function object(value: unknown, name: string): Record<string, unknown> {
     throw new MonitoringValidationError(name);
   return value as Record<string, unknown>;
 }
-function identifier(value: unknown, name: string, seen?: Set<string>): void {
-  if (typeof value !== "string" || !uuid.test(value)) throw new MonitoringValidationError(name);
+export function isMonitoringUuid(value: unknown): value is string {
+  return typeof value === "string" && uuid.test(value);
+}
+function identifier(value: unknown, name: string, seen?: Set<string>): asserts value is string {
+  if (!isMonitoringUuid(value)) throw new MonitoringValidationError(name);
   if (!seen) return;
   const id = value.toLowerCase();
   if (seen.has(id)) throw new MonitoringValidationError(`duplicate ${name}`);
@@ -76,9 +89,14 @@ function resourceValues(value: Record<string, unknown>, name: string): void {
   for (const key of resourceKeys) {
     if (value[key] != null) resourceMeasurement(value[key], key, `${name}.${key}`);
   }
-  for (const key of ["observed_at", "evaluated_at"])
-    optionalTimestamp(value[key], `${name}.${key}`);
-  for (const key of ["window", "network_rate_window"]) nullableText(value[key], `${name}.${key}`);
+  nullableText(value.network_rate_window, `${name}.network_rate_window`);
+  measurementMetadata(value, name);
+}
+
+function measurementMetadata(value: Record<string, unknown>, name: string): void {
+  optionalTimestamp(value.observed_at, `${name}.observed_at`);
+  optionalTimestamp(value.evaluated_at, `${name}.evaluated_at`);
+  nullableText(value.window, `${name}.window`);
   if (value.metric_details !== undefined) {
     for (const [key, detail] of Object.entries(
       object(value.metric_details, `${name}.metric_details`),
@@ -122,11 +140,22 @@ export function parseMonitoringScope(value: unknown): MonitoringScope {
   return value as MonitoringScope;
 }
 
-export function parseCurrentUsage(value: unknown): CurrentUsage {
+export function parseCurrentUsage(
+  value: unknown,
+  expected: { dimension: "operator" } | { dimension: "zone"; zoneId: string } = {
+    dimension: "operator",
+  },
+): CurrentUsage {
   const usage = object(value, "usage");
-  if (usage.dimension !== "operator") throw new MonitoringValidationError("dimension");
+  if (usage.dimension !== expected.dimension) throw new MonitoringValidationError("dimension");
   if (typeof usage.dimension_id !== "string" || !usage.dimension_id.trim())
     throw new MonitoringValidationError("dimension_id");
+  const expectedZone = expected.dimension === "zone" ? expected.zoneId.toLowerCase() : undefined;
+  if (expectedZone !== undefined) {
+    identifier(usage.dimension_id, "dimension_id");
+    if (usage.dimension_id.toLowerCase() !== expectedZone)
+      throw new MonitoringValidationError("dimension_id does not match the requested zone");
+  }
   status(usage.status, usageStatuses, "status");
   nullableText(usage.reason, "reason");
   if (!Array.isArray(usage.workloads)) throw new MonitoringValidationError("workloads");
@@ -160,6 +189,8 @@ export function parseCurrentUsage(value: unknown): CurrentUsage {
     identifier(row.capability_instance_id, "capability_instance_id", workloadIds);
     identifier(row.service_instance_id, "service_instance_id");
     identifier(row.zone_id, "workload.zone_id");
+    if (expectedZone !== undefined && row.zone_id.toLowerCase() !== expectedZone)
+      throw new MonitoringValidationError("workload.zone_id does not match the requested zone");
     if (!("control_path_ref" in row) || !("external_id" in row))
       throw new MonitoringValidationError("workload identifiers");
     nullableText(row.control_path_ref, "control_path_ref");
@@ -203,4 +234,56 @@ export function parseCurrentUsage(value: unknown): CurrentUsage {
     }
   }
   return value as CurrentUsage;
+}
+
+export function parseNodeUsage(
+  value: unknown,
+  zoneId: string,
+  controlPath?: string,
+): NodeUsageResponse {
+  const usage = object(value, "node usage");
+  identifier(usage.zone_id, "zone_id");
+  if (usage.zone_id.toLowerCase() !== zoneId.toLowerCase() || usage.scope !== "control_path")
+    throw new MonitoringValidationError("node monitoring scope");
+
+  status(usage.status, usageStatuses, "status");
+  nullableText(usage.reason, "reason");
+  const refs = usage.control_path_refs;
+  if (
+    !Array.isArray(refs) ||
+    refs.some((ref) => typeof ref !== "string" || !ref.length) ||
+    new Set(refs).size !== refs.length
+  )
+    throw new MonitoringValidationError("control_path_refs");
+  const selected = controlPath ?? (refs.length === 1 ? refs[0] : undefined);
+  if (
+    (usage.control_path_ref ?? undefined) !== selected ||
+    (selected !== undefined && !refs.includes(selected))
+  )
+    throw new MonitoringValidationError("control_path_ref does not match the request");
+  if (!Array.isArray(usage.nodes)) throw new MonitoringValidationError("nodes");
+  if (selected === undefined && (usage.nodes.length || usage.status !== "unavailable"))
+    throw new MonitoringValidationError("node measurements require a selected control path");
+
+  const names = new Set<string>();
+  const uids = new Set<string>();
+  for (const item of usage.nodes) {
+    const node = object(item, "node");
+    if (typeof node.name !== "string" || !node.name.trim() || names.has(node.name))
+      throw new MonitoringValidationError("invalid or duplicate node name");
+    names.add(node.name);
+    nullableText(node.uid, "node.uid");
+    if (typeof node.uid === "string" && node.uid) {
+      if (uids.has(node.uid)) throw new MonitoringValidationError("duplicate node uid");
+      uids.add(node.uid);
+    }
+    text(node.source, "node.source");
+    status(node.status, usageStatuses, "node.status");
+    nullableText(node.reason, "node.reason");
+    nullableText(node.storage_mountpoint, "node.storage_mountpoint");
+    measurementMetadata(node, "node");
+    for (const key of nodeCpuFields) if (node[key] != null) measurement(node[key], `node.${key}`);
+    for (const key of nodeByteFields) if (node[key] != null) count(node[key], `node.${key}`);
+  }
+  return value as NodeUsageResponse;
 }
