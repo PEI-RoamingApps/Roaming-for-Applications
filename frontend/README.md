@@ -26,7 +26,15 @@ Available commands:
   workload consumption and Kubernetes node information.
 - Federation, History and Settings have clearly labeled placeholders.
 
-**Important:** This is a **demo UI with hardcoded sample data**, not a working OpenOP backend integration. The status indicator is explicitly labeled as simulated. There is no authentication, real permission enforcement, live metrics, or production-grade accessibility certification yet. Do not expose partner or tenant data until authorization is enforced on the **server**, not just hidden in the UI.
+**Important:** This is a **demo UI with hardcoded sample data**. The session guard checks the Portal operator role before rendering the dashboard. The monitoring pages still use demo values. OEG enforces authorization on its monitoring endpoints. Do not expose partner or tenant data until authorization is enforced on the server.
+
+## Portal session and dashboard proxy
+
+For the validated development VM, open the Portal at http://10.255.16.44:30082 and sign in through Keycloak at http://10.255.16.44:30081. The planned dashboard address is http://10.255.16.44:18080. The anonymous dashboard state links to the Portal's `/api/auth/login`. After signing in, return to the dashboard. The Portal maintains Keycloak tokens server-side. The dashboard reads only `GET /api/auth/me` and uses the Portal's `oop_session` cookie. It does not handle tokens in browser storage.
+
+The production image runs unprivileged Nginx on port 8080. [nginx.conf](nginx.conf) forwards `GET /api/auth/me` and the eight OEG monitoring GET routes to `portal.oop.svc.cluster.local:80`. It rejects other `/api/` paths. Nginx forwards the `oop_session` cookie and preserves Portal `Set-Cookie`, response status, JSON body, and correlation headers. It disables access logging and authenticated response caching. The dashboard proxy allows 90 seconds to read a monitoring response. The Portal's own timeout when calling OEG is independent and can expire sooner.
+
+The development setup relies on a host-only `oop_session` cookie with path `/` on `10.255.16.44`. Browser cookies are shared across ports on that host. This different-port arrangement is development-only and requires all services on the host to be trusted. Production should use HTTPS and a controlled same-origin route for Portal and dashboard traffic. For a different Portal address, set `VITE_PORTAL_LOGIN_URL` to its absolute `/api/auth/login` URL at build time. Local Vite at `localhost:5173` does not automatically share the VM Portal session. A successful Portal session response is a flat JSON object with `subject`, `username`, `email`, `roles`, `organization`, `scopes`, and `products`. The dashboard reads `roles` directly and requires `operator`; `username` and `email` may be null, and `products` is a string array. HTTP 401 means anonymous or expired. It rechecks on focus, page return, visibility changes, and once per minute while open. Successful checks for the same subject keep the dashboard mounted; a changed subject resets its state. A malformed response or upstream failure shows a retryable error.
 
 ## Connect real data
 
@@ -43,9 +51,7 @@ Available commands:
 
 **Backend follow-up:** Verify zone/provider ownership, workload-to-zone and workload-to-Kubernetes mappings, source and denominator of usage metrics, operator RBAC, and permission to disclose partner application details before enabling live data.
 
-## Adding to Git
 
-The ZIP **contains the contents of a standalone `frontend/` directory**, without a nested `frontend/` folder. Unzip it *inside* your repository's `frontend/` directory. If that folder already has a `package.json`, a Vite config, or an existing application, compare and merge rather than blindly overwriting them. Never commit `node_modules/`, `dist/`, `.env`, or secrets.
 
 ## Design and privacy notes
 

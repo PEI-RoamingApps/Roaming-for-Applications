@@ -57,7 +57,7 @@ export function Sidebar({ route, expanded, onToggle, operatorName }: {
           </summary>
           <div className="profile-popover">
             <strong className="block text-sm">{operatorName}</strong>
-            <p className="mt-1 text-sm text-zinc-600">Preview account. Authentication and account management are not connected.</p>
+            <p className="mt-1 text-sm text-zinc-600">The displayed operator name and monitoring values are demo data.</p>
           </div>
         </details>
       </div>
