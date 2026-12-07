@@ -2,9 +2,9 @@ import { Icon, type IconName } from '../components/Icon'
 import type { Route } from '../components/Sidebar'
 
 const sections: Record<Exclude<Route, 'overview' | 'zones'>, { name: string; icon: IconName; message: string }> = {
-  federation: { name: 'Federation', icon: 'federation', message: 'Federation management is outside the scope of this monitoring preview.' },
-  history: { name: 'History', icon: 'history', message: 'Operation history is not implemented in this monitoring preview.' },
-  settings: { name: 'Settings', icon: 'settings', message: 'Settings and account management are not connected in this preview.' },
+  federation: { name: 'Federation', icon: 'federation', message: 'Federation management is not integrated with the live dashboard yet.' },
+  history: { name: 'History', icon: 'history', message: 'Operation history is not integrated with the live dashboard yet.' },
+  settings: { name: 'Settings', icon: 'settings', message: 'Settings and account management are not integrated with the live dashboard yet.' },
 }
 
 export function PlaceholderPage({ route }: { route: Exclude<Route, 'overview' | 'zones'> }) {

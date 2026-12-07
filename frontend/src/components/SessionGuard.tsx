@@ -1,15 +1,43 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { watchSession, type SessionCheckState } from '../lib/session'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { MonitoringAccessProvider } from '../hooks/monitoringAccess'
+import { watchSession, type PortalSessionResponse, type SessionCheckState } from '../lib/session'
+
+const OperatorSession = createContext<PortalSessionResponse | null>(null)
+
+export function useOperatorSession(): PortalSessionResponse {
+  const session = useContext(OperatorSession)
+  if (!session) throw new Error('Operator session is required')
+  return session
+}
 
 const portalLogin = import.meta.env.VITE_PORTAL_LOGIN_URL ?? `http://${window.location.hostname}:30082/api/auth/login`
 
 export function SessionGuard({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionCheckState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const watcher = useRef<ReturnType<typeof watchSession> | null>(null)
 
-  useEffect(() => watchSession(setState), [attempt])
+  useEffect(() => {
+    const session = watchSession(setState)
+    watcher.current = session
+    return () => {
+      session.stop()
+      watcher.current = null
+    }
+  }, [attempt])
 
-  if (state.kind === 'operator') return <Fragment key={state.user.subject}>{children}</Fragment>
+  if (state.kind === 'operator') {
+    const { user } = state
+    async function revalidate() {
+      const session = await watcher.current?.revalidate()
+      return session?.kind === 'operator' && session.user.subject === user.subject
+    }
+    return (
+      <OperatorSession.Provider key={user.subject} value={user}>
+        <MonitoringAccessProvider revalidate={revalidate}>{children}</MonitoringAccessProvider>
+      </OperatorSession.Provider>
+    )
+  }
 
   const title = {
     loading: 'Checking your session',

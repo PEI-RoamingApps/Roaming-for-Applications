@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Sidebar, type Route } from './components/Sidebar'
-import { demoSnapshot } from './data/demoData'
+import { useOperatorSession } from './components/SessionGuard'
+import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
+import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
 import { parseProviderUsageSnapshot } from './lib/providerUsageSnapshot'
 import { OverviewPage } from './pages/OverviewPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
@@ -10,7 +12,8 @@ import { ZonesPage } from './pages/ZonesPage'
 import { ZoneDetailsPage } from './pages/ZoneDetailsPage'
 
 const routes: Route[] = ['overview', 'zones', 'federation', 'history', 'settings']
-const providerUsage = import.meta.env.DEV
+const demoMode = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
+const providerUsage = demoMode
   ? parseProviderUsageSnapshot(import.meta.env.VITE_PROVIDER_USAGE_SNAPSHOT)
   : null
 
@@ -41,10 +44,12 @@ function useHashLocation(): string {
 }
 
 export default function App() {
+  const user = useOperatorSession()
+  const scope = useMonitoringEndpoint('scope', loadScope)
   const route = useHashRoute()
   const fragment = useHashLocation()
   const zoneId = fragment.startsWith('zones/') ? fragment.split('/')[1] : null
-  const zone = zoneId ? demoZones.find(item => item.id === zoneId) : null
+  const zone = demoMode && zoneId ? demoZones.find(item => item.id === zoneId) : null
   const snapshot = zoneId === 'provider-usage' ? providerUsage : null
   const [expanded, setExpanded] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
 
@@ -80,15 +85,17 @@ export default function App() {
   return (
     <div className={`shell min-h-screen bg-[#fafaf9] text-zinc-900 ${expanded ? 'is-expanded' : ''}`}>
       <a href="#main-content" className="skip-link">Skip to main content</a>
-      <Sidebar route={route} expanded={expanded} onToggle={() => setExpanded(value => !value)} operatorName={demoSnapshot.operatorName} />
+      <Sidebar route={route} expanded={expanded} onToggle={() => setExpanded(value => !value)} operatorName={scope.data && !isAmbiguousScope(scope.data) ? scope.data.provider_id : 'Provider unavailable'} userName={user.username ?? user.subject} />
       <main id="main-content" tabIndex={-1} className="app-main mx-auto max-w-none px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
         <div className="mx-auto max-w-[1460px]">
           {route === 'overview' ? (
-            <OverviewPage />
+            <OverviewPage scope={scope} />
           ) : snapshot ? (
             <ProviderUsageSnapshotPage readings={snapshot} />
           ) : route === 'zones' && zone ? (
             <ZoneDetailsPage zone={zone} />
+          ) : route === 'zones' && !demoMode ? (
+            <section className="empty-state"><h1 className="text-2xl font-semibold">Zones</h1><p className="mt-2 text-zinc-600">Live zone details are not integrated yet.</p></section>
           ) : route === 'zones' && zoneId ? (
             <section className="empty-state" aria-labelledby="zone-not-found-title">
               <h1 id="zone-not-found-title" className="text-2xl font-semibold">Zone not found</h1>

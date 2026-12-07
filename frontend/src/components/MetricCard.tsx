@@ -2,7 +2,7 @@ import { Icon, type IconName } from './Icon'
 
 interface Metric {
   title: string
-  value: number
+  value: number | string
   icon: IconName
   note: string
   info?: string

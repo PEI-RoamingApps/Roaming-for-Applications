@@ -9,11 +9,12 @@ const sections: { route: Route; label: string; icon: IconName }[] = [
   { route: 'history', label: 'History', icon: 'history' },
 ]
 
-export function Sidebar({ route, expanded, onToggle, operatorName }: {
+export function Sidebar({ route, expanded, onToggle, operatorName, userName }: {
   route: Route
   expanded: boolean
   onToggle: () => void
   operatorName: string
+  userName: string
 }) {
   const initials = operatorName.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()
 
@@ -53,11 +54,11 @@ export function Sidebar({ route, expanded, onToggle, operatorName }: {
         <details className="profile-details mt-3">
           <summary className="profile-entry" aria-label={`${operatorName} profile information`} title={operatorName}>
             <span className="avatar" aria-hidden="true">{initials}</span>
-            <span className="rail-label ml-3 min-w-0 text-left"><strong className="block truncate text-sm font-medium text-zinc-900">{operatorName}</strong><small className="block text-xs text-zinc-600">Demo operator</small></span>
+            <span className="rail-label ml-3 min-w-0 text-left"><strong className="block truncate text-sm font-medium text-zinc-900">{operatorName}</strong><small className="block text-xs text-zinc-600">Signed in as {userName}</small></span>
           </summary>
           <div className="profile-popover">
             <strong className="block text-sm">{operatorName}</strong>
-            <p className="mt-1 text-sm text-zinc-600">The displayed operator name and monitoring values are demo data.</p>
+            <p className="mt-1 text-sm text-zinc-600">Provider identity is reported by the monitoring scope. Signed in as {userName}.</p>
           </div>
         </details>
       </div>

@@ -1,61 +1,225 @@
-import { ApplicationsTable } from '../components/ApplicationsTable'
-import { Icon } from '../components/Icon'
-import { MetricCard } from '../components/MetricCard'
-import { ResourceCharts } from '../components/ResourceCharts'
-import { demoSeries, demoSnapshot } from '../data/demoData'
+import { MonitoredWorkloads } from "../components/MonitoredWorkloads";
+import { MetricCard } from "../components/MetricCard";
+import { useMonitoringEndpoint, type MonitoringSnapshot } from "../hooks/useMonitoringEndpoint";
+import {
+  formatBytes,
+  formatCpu,
+  isAmbiguousScope,
+  loadOperatorUsage,
+  serviceInstanceCount,
+  verifiedMetric,
+} from "../lib/liveMonitoring";
+import type { CurrentUsage, MonitoringScope } from "../types/monitoringApi";
 
-export function OverviewPage() {
+function quality(state: MonitoringSnapshot<unknown>): string {
+  if (state.loading) return "Loading";
+  if (state.error) return state.data ? "Stale · refresh failed" : "Unavailable";
+  if (state.stale) return "Stale";
+  return state.data ? "Current" : "Unavailable";
+}
+
+function Coverage({ usage, metric }: { usage: CurrentUsage | null; metric: string }) {
+  const row = usage?.coverage[metric];
+  return (
+    <span>
+      {row
+        ? `${row.complete_workloads}/${row.expected_workloads} complete · ${row.measured_workloads} measured`
+        : "Coverage unavailable"}
+    </span>
+  );
+}
+
+type Endpoint<T> = MonitoringSnapshot<T> & { refresh: () => void; checking: boolean };
+
+export function OverviewPage({ scope }: { scope: Endpoint<MonitoringScope> }) {
+  const usage = useMonitoringEndpoint(
+    isAmbiguousScope(scope.data) ? null : "operator-usage",
+    loadOperatorUsage,
+  );
+  return <OverviewContent scope={scope} usage={usage} />;
+}
+
+export function OverviewContent({
+  scope,
+  usage,
+}: {
+  scope: Endpoint<MonitoringScope>;
+  usage: Endpoint<CurrentUsage>;
+}) {
+  const ambiguous = isAmbiguousScope(scope.data);
+  const mismatchedProvider =
+    !!scope.data && !!usage.data && usage.data.dimension_id !== scope.data.provider_id;
+  const current = ambiguous || mismatchedProvider ? null : usage.data;
+  const cpu = verifiedMetric(current, "cpu_millicores");
+  const memory = verifiedMetric(current, "memory_bytes");
+  const ephemeral = verifiedMetric(current, "ephemeral_storage_used_bytes");
+  const rx = verifiedMetric(current, "network_rx_bytes_per_second");
+  const tx = verifiedMetric(current, "network_tx_bytes_per_second");
+  const rxBytes = verifiedMetric(current, "network_rx_bytes");
+  const txBytes = verifiedMetric(current, "network_tx_bytes");
   const metrics = [
-    { title: 'Active Applications', value: demoSnapshot.activeApplications, icon: 'apps' as const, note: 'Your applications with active instances' },
-    { title: 'Instances Running Here', value: demoSnapshot.instancesRunningHere, icon: 'server' as const, note: 'All workloads on your infrastructure' },
-    { title: 'Hosted for Partners', value: demoSnapshot.hostedForPartners, icon: 'federation' as const, note: 'Incoming federated workloads', info: 'Partner-origin instances running on this operator. Already included in Instances Running Here.' },
-    { title: 'Running at Partners', value: demoSnapshot.runningAtPartners, icon: 'network' as const, note: 'Your workloads on partner infrastructure', info: 'Your instances executing remotely. They do not consume your local CPU or memory.' },
-    { title: 'Connected Partners', value: demoSnapshot.connectedPartners, icon: 'activity' as const, note: 'Federation links in this demo' },
-  ]
+    {
+      title: "Local zones",
+      value: scope.data && !ambiguous ? scope.data.zones.length : "Unavailable",
+      icon: "zones" as const,
+      note: "Zones in the reported monitoring scope",
+    },
+    {
+      title: "Monitored service instances",
+      value: serviceInstanceCount(current) ?? "Unavailable",
+      icon: "server" as const,
+      note: "Distinct service instance IDs in monitored inventory",
+    },
+    {
+      title: "Monitored workloads",
+      value: current?.workloads.length ?? "Unavailable",
+      icon: "apps" as const,
+      note: "Capability workloads in monitored inventory",
+    },
+    {
+      title: "Verified CPU usage",
+      value: formatCpu(cpu),
+      icon: "activity" as const,
+      note: "Aggregate across complete workload coverage",
+    },
+    {
+      title: "Verified memory usage",
+      value: formatBytes(memory),
+      icon: "server" as const,
+      note: "Aggregate across complete workload coverage",
+    },
+  ];
 
   return (
     <>
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start" aria-labelledby="page-title">
+      <header
+        className="flex flex-wrap items-start justify-between gap-4"
+        aria-labelledby="page-title"
+      >
         <div>
-          <h1 id="page-title" className="text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]">Infrastructure Overview</h1>
-          <p className="mt-1.5 text-sm text-zinc-600">Monitor infrastructure performance, resource consumption, and federated activity.</p>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="badge-demo">Demo Data</span>
-            <span className="text-xs text-zinc-600">Illustrative environment</span>
-            <span className="hidden text-zinc-300 sm:inline" aria-hidden="true">·</span>
-            <span className="flex items-center gap-1.5 text-xs text-zinc-600"><Icon name="clock" className="size-3.5" />Static sample snapshot</span>
-          </div>
+          <h1
+            id="page-title"
+            className="text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]"
+          >
+            Infrastructure Overview
+          </h1>
+          <p className="mt-1.5 text-sm text-zinc-600">Current monitoring for the local operator.</p>
+          <p className="mt-3 text-sm text-zinc-700">
+            Provider{" "}
+            <strong>{scope.data?.provider_id ?? usage.data?.dimension_id ?? "Unavailable"}</strong>
+            {ambiguous && " · Ambiguous provider scope"}
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Scope {quality(scope)} · Usage{" "}
+            {ambiguous || mismatchedProvider ? "Unavailable" : quality(usage)}
+            {current && ` · ${current.status} data`}
+          </p>
+          <p className="mt-1 text-xs text-zinc-600">
+            Last successful usage response{" "}
+            {usage.updatedAt !== null ? (
+              <time dateTime={new Date(usage.updatedAt).toISOString()}>
+                {new Date(usage.updatedAt).toLocaleString()}
+              </time>
+            ) : (
+              "—"
+            )}
+            {usage.stale && " · Stale data"}
+            {usage.refreshing && " · Refreshing"}
+          </p>
         </div>
-        <div className="flex items-center gap-1 sm:pt-1">
-          <span className="flex min-h-11 items-center gap-2 px-3" title="Simulated status — no live health check is connected">
-            <span className="size-2 rounded-full bg-emerald-600" aria-hidden="true" />
-            <span className="text-xs font-medium text-zinc-700">Demo · Operational</span>
-          </span>
-          <details className="notification-details relative">
-            <summary className="utility-button" aria-label="Notifications" title="Notifications"><Icon name="bell" className="size-5" /></summary>
-            <div className="notifications-popover">
-              <strong className="block text-sm">Notifications</strong>
-              <p className="mt-2 text-sm text-zinc-600">No live notifications are available in demo mode.</p>
-            </div>
-          </details>
-        </div>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => {
+            scope.refresh();
+            usage.refresh();
+          }}
+          disabled={scope.checking || usage.checking || (scope.refreshing && usage.refreshing)}
+        >
+          Refresh
+        </button>
       </header>
-
-      <section className="mt-6" aria-labelledby="statistics-title">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 id="statistics-title" className="eyebrow-title">Infrastructure statistics</h2>
-          <span className="text-xs text-zinc-600">{demoSnapshot.operatorName} scope</span>
+      {(scope.checking || usage.checking) && (
+        <p role="status" className="mt-5 text-sm text-zinc-600">
+          Checking monitoring access…
+        </p>
+      )}
+      {(scope.error || usage.error || ambiguous || mismatchedProvider) && (
+        <div
+          role="status"
+          className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          {ambiguous && <p>Operator identity is ambiguous. Aggregate usage is unavailable.</p>}
+          {mismatchedProvider && <p>Usage provider differs from the reported monitoring scope.</p>}
+          {scope.error && <p>Monitoring scope. {scope.error.message}</p>}
+          {usage.error && <p>Operator usage. {usage.error.message}</p>}
         </div>
+      )}
+      <section className="mt-6" aria-labelledby="statistics-title">
+        <h2 id="statistics-title" className="eyebrow-title mb-3">
+          Infrastructure statistics
+        </h2>
         <div className="metric-layout">
-          <MetricCard metric={metrics[1]} featured />
+          <MetricCard metric={metrics[3]} featured />
           <div className="metric-secondary">
-            {metrics.filter((_, index) => index !== 1).map(metric => <MetricCard key={metric.title} metric={metric} />)}
+            {metrics
+              .filter((_, index) => index !== 3)
+              .map((metric) => (
+                <MetricCard key={metric.title} metric={metric} />
+              ))}
           </div>
         </div>
       </section>
-
-      <ResourceCharts series={demoSeries} />
-      <ApplicationsTable snapshot={demoSnapshot} />
+      <section className="mt-8" aria-labelledby="resources-title">
+        <h2 id="resources-title" className="section-title">
+          Verified resource usage
+        </h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          Only complete aggregate measurements are shown. Missing values remain unavailable.
+        </p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {[
+            ["CPU", formatCpu(cpu), "cpu_millicores"],
+            ["Memory", formatBytes(memory), "memory_bytes"],
+            ["Ephemeral storage used", formatBytes(ephemeral), "ephemeral_storage_used_bytes"],
+            [
+              "Network receive rate",
+              rx === null ? "Unavailable" : `${formatBytes(rx)}/s`,
+              "network_rx_bytes_per_second",
+            ],
+            [
+              "Network transmit rate",
+              tx === null ? "Unavailable" : `${formatBytes(tx)}/s`,
+              "network_tx_bytes_per_second",
+            ],
+            ["Network bytes received", formatBytes(rxBytes), "network_rx_bytes"],
+            ["Network bytes transmitted", formatBytes(txBytes), "network_tx_bytes"],
+          ].map(([label, value, key]) => (
+            <article key={key} className="rounded-xl border border-zinc-200 bg-white p-5">
+              <h3 className="text-sm font-medium text-zinc-600">{label}</h3>
+              <p className="mt-2 text-xl font-semibold text-zinc-950">{value}</p>
+              <p className="mt-2 text-xs text-zinc-600">
+                <Coverage usage={current} metric={key} />
+              </p>
+            </article>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-zinc-600">
+          Ephemeral storage is workload temporary storage. Infrastructure capacity and scheduling
+          availability are not reported here.
+        </p>
+      </section>
+      <section className="mt-8" aria-labelledby="history-title">
+        <h2 id="history-title" className="section-title">
+          Resource history
+        </h2>
+        <div className="chart-card mt-3 p-6">
+          <p className="text-sm text-zinc-600">
+            Historical charts are pending integration with the monitoring history API.
+          </p>
+        </div>
+      </section>
+      <MonitoredWorkloads workloads={current?.workloads ?? null} />
     </>
-  )
+  );
 }

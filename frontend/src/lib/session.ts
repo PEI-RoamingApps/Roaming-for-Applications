@@ -14,6 +14,7 @@ export type SessionState =
   | { kind: 'anonymous' }
 
 export type SessionCheckState = SessionState | { kind: 'loading' } | { kind: 'unavailable' }
+export const SESSION_CHECK_TIMEOUT_MS = 15_000
 
 export class SessionResponseError extends Error {
   constructor() {
@@ -62,49 +63,63 @@ export async function getSession(signal?: AbortSignal): Promise<SessionState> {
 }
 
 /** Recheck on return from the Portal and periodically while the dashboard remains open. */
-export function watchSession(onState: (state: SessionCheckState) => void): () => void {
-  let controller: AbortController | null = null
+export function watchSession(onState: (state: SessionCheckState) => void) {
+  let inFlight: Promise<SessionCheckState | undefined> | undefined
+  let controller: AbortController | undefined
   let disposed = false
   let hasCompletedCheck = false
 
   const check = () => {
-    if (disposed || controller) return
+    if (disposed) return Promise.resolve(undefined)
+    if (inFlight) return inFlight
     const request = new AbortController()
     controller = request
     if (!hasCompletedCheck) onState({ kind: 'loading' })
-    getSession(request.signal).then(
-      state => {
-        if (!disposed && !request.signal.aborted) {
-          hasCompletedCheck = true
-          onState(state)
-        }
-      },
-      () => {
-        if (!disposed && !request.signal.aborted) {
-          hasCompletedCheck = true
-          onState({ kind: 'unavailable' })
-        }
-      },
-    ).finally(() => {
-      if (controller === request) controller = null
+
+    const unavailable = { kind: 'unavailable' } as const
+    // Settle on abort even if the request or response body keeps waiting.
+    const aborted = new Promise<SessionCheckState>(resolve => {
+      request.signal.addEventListener('abort', () => resolve(unavailable), { once: true })
     })
+    const deadline = setTimeout(() => request.abort(), SESSION_CHECK_TIMEOUT_MS)
+    const response = getSession(request.signal).catch(() => unavailable)
+    inFlight = Promise.race([response, aborted]).then(state => {
+      if (disposed) return
+      hasCompletedCheck = true
+      onState(state)
+      return state
+    }).finally(() => {
+      clearTimeout(deadline)
+      inFlight = undefined
+      controller = undefined
+    })
+    return inFlight
+  }
+
+  const revalidate = async () => {
+    // A check started before the monitoring denial may reflect the previous session.
+    await inFlight
+    return check()
   }
 
   const onVisible = () => {
-    if (document.visibilityState === 'visible') check()
+    if (document.visibilityState === 'visible') void check()
   }
-  check()
+  void check()
   window.addEventListener('focus', check)
   window.addEventListener('pageshow', check)
   document.addEventListener('visibilitychange', onVisible)
   const timer = window.setInterval(check, 60_000)
 
-  return () => {
-    disposed = true
-    controller?.abort()
-    window.clearInterval(timer)
-    window.removeEventListener('focus', check)
-    window.removeEventListener('pageshow', check)
-    document.removeEventListener('visibilitychange', onVisible)
+  return {
+    revalidate,
+    stop: () => {
+      disposed = true
+      controller?.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
+      document.removeEventListener('visibilitychange', onVisible)
+    },
   }
 }

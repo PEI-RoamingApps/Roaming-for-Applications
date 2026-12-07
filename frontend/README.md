@@ -26,7 +26,7 @@ Available commands:
   workload consumption and Kubernetes node information.
 - Federation, History and Settings have clearly labeled placeholders.
 
-**Important:** This is a **demo UI with hardcoded sample data**. The session guard checks the Portal operator role before rendering the dashboard. The monitoring pages still use demo values. OEG enforces authorization on its monitoring endpoints. Do not expose partner or tenant data until authorization is enforced on the server.
+**Important:** The Overview uses live OEG monitoring data after Portal operator authentication. Zone details and historical charts are pending integration. OEG enforces authorization on its monitoring endpoints. Demo zone pages can be enabled only during local development with `VITE_MONITORING_DEMO_MODE=true`.
 
 ## Portal session and dashboard proxy
 
@@ -36,22 +36,31 @@ The production image runs unprivileged Nginx on port 8080. [nginx.conf](nginx.co
 
 The development setup relies on a host-only `oop_session` cookie with path `/` on `10.255.16.44`. Browser cookies are shared across ports on that host. This different-port arrangement is development-only and requires all services on the host to be trusted. Production should use HTTPS and a controlled same-origin route for Portal and dashboard traffic. For a different Portal address, set `VITE_PORTAL_LOGIN_URL` to its absolute `/api/auth/login` URL at build time. Local Vite at `localhost:5173` does not automatically share the VM Portal session. A successful Portal session response is a flat JSON object with `subject`, `username`, `email`, `roles`, `organization`, `scopes`, and `products`. The dashboard reads `roles` directly and requires `operator`; `username` and `email` may be null, and `products` is a string array. HTTP 401 means anonymous or expired. It rechecks on focus, page return, visibility changes, and once per minute while open. Successful checks for the same subject keep the dashboard mounted; a changed subject resets its state. A malformed response or upstream failure shows a retryable error.
 
-## Connect real data
+Each Portal session check has a 15-second browser deadline. At the deadline the dashboard aborts the request and shows the retryable authentication unavailable state. The check settles even if the request is still pending. Any late response is ignored, and a later check can restore access to a valid operator session.
 
-- `src/types/monitoring.ts` — small UI-facing data contracts.
-- `src/data/demoData.ts` — fictitious snapshot and utilization-series fixtures; replace with API adapters.
-- `src/lib/metrics.ts` — consumption-share formatting and calculations.
-- `src/pages/OverviewPage.tsx` — Overview composition.
-- `src/components/ResourceCharts.tsx` — time filters and charts.
-- `src/components/ApplicationsTable.tsx` — top-workload monitoring table.
-- `src/components/Sidebar.tsx` — hash-based navigation ready for future Zone pages.
-- `src/index.css` — theme, layout, and component styles.
+## Live Infrastructure Overview
 
-**Metric semantics:** `Instances Running Here` includes incoming partner-origin workloads; `Running at Partners` is excluded from local resource usage. Application CPU/memory percentages are calculated as a fraction of *all locally consumed resources*, not as a fraction of just the displayed top five applications. Capacity, reservation, allocated/requests, and actual utilization are distinct concepts and not substituted for each other here.
+The Overview reads monitoring scope and current operator usage through the same-origin Portal proxy. Each request is tied to a query key within the authenticated subject's dashboard. Changing the key or subject, or disabling a query, discards the old result and aborts its request. Returning to a previous key requires a fresh validated result, including after key changes made in a hidden tab. Each endpoint allows one active request, polls every 30 seconds in a visible tab, and refreshes when the tab becomes visible. The Refresh button requests both endpoints. A monitoring request times out after 75 seconds. A retained result is marked stale after 60 seconds or after a transient refresh failure, whichever comes first.
 
-**Backend follow-up:** Verify zone/provider ownership, workload-to-zone and workload-to-Kubernetes mappings, source and denominator of usage metrics, operator RBAC, and permission to disclose partner application details before enabling live data.
+A monitoring 401 or 403 immediately invalidates all protected monitoring results and aborts outstanding requests. One Portal session check runs at a time. If a routine session check was already running, a fresh check follows it. A confirmed operator session reloads eligible queries. A 403 pauses the denied query until an explicit Refresh or a subject change. A 401 permits one automatic retry for that query after Portal confirmation. A second 401 before a successful monitoring response pauses that query. Routine successful Portal checks for the same subject preserve the mounted dashboard. OEG continues to authorize each monitoring request.
 
+The scope and usage queries handle transient errors independently. Network failures, timeouts, rate limits and transient upstream errors may retain the last validated result for that query. Identity conflicts, missing resources and malformed responses clear the affected result. An ambiguous scope also pauses aggregate usage reads until the scope is resolved. The UI shows classified error messages and omits upstream bodies and diagnostics.
 
+Scope supplies the provider identifier and local zone count. Operator usage supplies workload rows and verified aggregate metrics. Service instance counts deduplicate IDs. Workload counts reflect capability instances in the monitoring inventory. CPU uses millicores, memory and storage use IEC units, and network cards show both byte readings and rates. A verified total requires complete coverage across the workloads returned by SRM. The validator checks coverage counts, unique identifiers, finite measurements and timezone-aware observation times. Zero is a reported value. An omitted or null value does not contribute to any total.
+
+The last successful usage response records when the browser accepted a validated result. Workload observation and evaluation times and the individual metric sample times come from the API when supplied. Workload readings with incomplete coverage or ambiguous attribution are marked provisional. Workload samples are excluded from the frontend's verified aggregate calculations, which use only SRM's totals.
+
+The test suite includes mounted React tests in jsdom with controlled Portal and OEG responses and simulated time, plus unit tests for payload validation and metric mapping. These tests cover request races, authorization recovery, and rendering. Deployed Portal and OEG behavior still requires environment verification.
+
+Historical charts, scheduling availability, platform health, commercial application names and federation ownership require separate integrations. Ephemeral storage measures temporary workload storage. Other production pages indicate where live data is pending.
+
+## Code organization
+
+- `src/lib/monitoringValidation.ts` validates the OEG scope and current usage responses at runtime.
+- `src/lib/liveMonitoring.ts` maps verified monitoring values to Overview units and inventory counts.
+- `src/hooks/useMonitoringEndpoint.ts` manages query keys, polling, cancellation and refresh. `src/hooks/monitoringAccess.tsx` coordinates invalidation across monitoring queries.
+- `src/pages/OverviewPage.tsx` renders the live Overview and the pending history state.
+- `src/data/demoData.ts` and the existing demo components remain for the explicit development-only zone preview.
 
 ## Design and privacy notes
 

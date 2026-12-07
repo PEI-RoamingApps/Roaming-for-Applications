@@ -111,7 +111,7 @@ it('revalidates on return without a loading transition and removes access after 
   fetchMock.mockResolvedValueOnce(Response.json(operator))
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   await flushSession()
   expect(states.at(-1)).toMatchObject({ kind: 'operator' })
 
@@ -129,7 +129,7 @@ it('preserves the operator state across a successful background check of the sam
   fetchMock.mockResolvedValueOnce(Response.json(operator))
   fetchMock.mockResolvedValueOnce(Response.json({ ...operator, email: null }))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   await flushSession()
   browser.dispatchEvent(new Event('focus'))
   expect(states.map(state => state.kind)).toEqual(['loading', 'operator'])
@@ -144,7 +144,7 @@ it('reports a changed authenticated subject without retaining the previous sessi
   fetchMock.mockResolvedValueOnce(Response.json(operator))
   fetchMock.mockResolvedValueOnce(Response.json({ ...operator, subject: 'another-subject' }))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   await flushSession()
   browser.dispatchEvent(new Event('focus'))
   await flushSession()
@@ -158,7 +158,7 @@ it('shows a retryable state after a failed check and recovers on return', async 
   fetchMock.mockResolvedValueOnce(Response.json({ roles: ['operator'] }))
   fetchMock.mockResolvedValueOnce(Response.json(operator))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   await flushSession()
   expect(states.at(-1)).toEqual({ kind: 'unavailable' })
 
@@ -173,7 +173,7 @@ it('removes operator access after a failed background check', async () => {
   fetchMock.mockResolvedValueOnce(Response.json(operator))
   fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   await flushSession()
   browser.dispatchEvent(new Event('focus'))
   await flushSession()
@@ -187,7 +187,7 @@ it('checks on page visibility, pageshow, and the expiry interval without concurr
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   fetchMock.mockResolvedValue(Response.json(developer))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   browser.dispatchEvent(new Event('focus'))
   browser.dispatchEvent(new Event('pageshow'))
   page.dispatchEvent(new Event('visibilitychange'))
@@ -213,7 +213,7 @@ it('aborts on cleanup and ignores a late result', async () => {
   let finish!: (response: Response) => void
   fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   const states: SessionCheckState[] = []
-  const stop = watchSession(state => states.push(state))
+  const { stop } = watchSession(state => states.push(state))
   const signal = fetchMock.mock.calls[0][1]?.signal
   stop()
   expect(signal?.aborted).toBe(true)
