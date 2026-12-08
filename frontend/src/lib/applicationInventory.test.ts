@@ -8,6 +8,7 @@ import { ambiguousWorkloadUsage, usage } from "../test/monitoringFixtures";
 import type { CurrentUsage } from "../types/monitoringApi";
 import { summarizeApplicationInventory, verifiedWorkloadMetric } from "./applicationInventory";
 import { parseCurrentUsage } from "./monitoringValidation";
+import { verifiedMetric } from "./liveMonitoring";
 
 it("keeps legacy omitted and null inventory compatible and records unknown origin", () => {
   const legacy: CurrentUsage = {
@@ -22,6 +23,21 @@ it("keeps legacy omitted and null inventory compatible and records unknown origi
     unknownOrigin: 1,
     ungrouped: 1,
   });
+});
+
+it("keeps a partially unidentified service instance out of groups and in operator totals", () => {
+  const [first, second] = inventoryUsage.workloads;
+  const parsed = parseCurrentUsage({
+    ...usage,
+    workloads: [first, { ...second, inventory: null }],
+  });
+  expect(summarizeApplicationInventory(parsed)).toMatchObject({
+    groups: [],
+    serviceInstances: 1,
+    ungrouped: 1,
+  });
+  expect(verifiedMetric(parsed, "cpu_millicores")).toBe(0.00005);
+  expect(verifiedMetric(parsed, "memory_bytes")).toBe(0);
 });
 
 it.each([

@@ -30,6 +30,34 @@ export interface MonitoringScope {
   zones: MonitoringZone[]
 }
 
+export interface MonitoringPartner {
+  id: string
+  name: string
+  mcc_mnc: string
+  status: 'pending' | 'active' | 'suspended' | 'decommissioned'
+}
+
+export interface OutgoingMonitoringInstance {
+  service_instance_id: string
+  service_specification_id: string
+  app_provider_id: string
+  partner_op_id: string
+  zone_id: string
+  state: 'creating' | 'active' | 'failed' | 'terminated'
+  created_at: MonitoringTimestamp
+  updated_at: MonitoringTimestamp
+  terminated_at: MonitoringTimestamp | null
+}
+
+export interface FederationMonitoringInventory {
+  provider_id: string
+  partners: MonitoringPartner[]
+  partners_complete: boolean
+  outgoing: OutgoingMonitoringInstance[]
+  outgoing_complete: boolean
+  outgoing_conflicts: number
+}
+
 export interface MetricCoverage {
   expected_pods: number
   measured_pods: number

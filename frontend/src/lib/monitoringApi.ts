@@ -1,5 +1,6 @@
 import type {
   CurrentUsage,
+  FederationMonitoringInventory,
   HistoricalComparison,
   HistoricalComparisonParams,
   HistoricalRangeParams,
@@ -81,6 +82,10 @@ async function get<ResponseBody>(
 export const monitoringApi = {
   listZones(options?: MonitoringRequestOptions): Promise<MonitoringScope> {
     return get('/zones', options)
+  },
+
+  getFederationInventory(options?: MonitoringRequestOptions): Promise<FederationMonitoringInventory> {
+    return get('/federation', options)
   },
 
   async getZoneResourceUsage(

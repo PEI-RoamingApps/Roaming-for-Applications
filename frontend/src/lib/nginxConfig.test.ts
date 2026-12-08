@@ -4,12 +4,13 @@ import { expect, it } from 'vitest'
 const config = readFileSync(new URL('../../nginx.conf', import.meta.url), 'utf8')
 const zone = '9b829776-ba2a-41c5-853a-796a4a0fee14'
 
-it('matches only the eight monitoring paths and the exact session path', () => {
+it('matches only the nine monitoring paths and the exact session path', () => {
   const expression = config.match(/location ~ "([^"]+)"/)
   expect(expression).not.toBeNull()
   const monitoringPath = new RegExp(expression![1])
   const allowed = [
     '/zones',
+    '/federation',
     `/zones/${zone}/resource-usage`,
     `/zones/${zone}/node-resource-usage`,
     `/zones/${zone}/resource-usage/history`,
@@ -21,6 +22,10 @@ it('matches only the eight monitoring paths and the exact session path', () => {
   for (const suffix of allowed) expect(monitoringPath.test(`/api/oeg/platform/v1/monitoring${suffix}`)).toBe(true)
   for (const path of [
     '/api/auth/login', '/api/auth/logout', '/api/auth/me/extra', '/api/oeg/',
+    '/api/oeg/platform/v1/federation/partners',
+    '/api/oeg/platform/v1/monitoring/federation/',
+    '/api/oeg/platform/v1/monitoring/federation/partners',
+    '/api/oeg/platform/v1/monitoring/federation-extra',
     '/api/oeg/platform/v1/monitoring/zones/all/resource-usage',
     `/api/oeg/platform/v1/monitoring/zones/${zone}/other`,
     `/api/oeg/platform/v1/monitoring/zones/${zone}/resource-usage/history/comparison/extra`,

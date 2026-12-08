@@ -1,4 +1,9 @@
-import type { CurrentUsage, MonitoringScope, NodeUsageResponse } from "../types/monitoringApi";
+import type {
+  CurrentUsage,
+  FederationMonitoringInventory,
+  MonitoringScope,
+  NodeUsageResponse,
+} from "../types/monitoringApi";
 
 export class MonitoringValidationError extends Error {
   constructor(message: string) {
@@ -52,6 +57,9 @@ export function object(value: unknown, name: string): Record<string, unknown> {
 }
 export function isMonitoringUuid(value: unknown): value is string {
   return typeof value === "string" && uuid.test(value);
+}
+export function isMonitoringMccMnc(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9]{3}-?[0-9]{2,3}$/.test(value);
 }
 function identifier(value: unknown, name: string, seen?: Set<string>): asserts value is string {
   if (!isMonitoringUuid(value)) throw new MonitoringValidationError(name);
@@ -195,6 +203,58 @@ export function parseMonitoringScope(value: unknown): MonitoringScope {
     }
   }
   return value as MonitoringScope;
+}
+
+export function parseFederationInventory(value: unknown): FederationMonitoringInventory {
+  const inventory = object(value, "federation inventory");
+  if (
+    typeof inventory.provider_id !== "string" ||
+    !inventory.provider_id.trim() ||
+    typeof inventory.partners_complete !== "boolean" ||
+    typeof inventory.outgoing_complete !== "boolean" ||
+    !Array.isArray(inventory.partners) ||
+    inventory.partners.length > 500 ||
+    !Array.isArray(inventory.outgoing) ||
+    inventory.outgoing.length > 2000
+  )
+    throw new MonitoringValidationError("federation inventory fields");
+  count(inventory.outgoing_conflicts, "outgoing_conflicts");
+  if (inventory.outgoing_complete && inventory.outgoing_conflicts > 0) {
+    throw new MonitoringValidationError("outgoing conflicts require partial inventory");
+  }
+  const partners = new Set<string>();
+  for (const item of inventory.partners) {
+    const row = object(item, "registered partner");
+    identifier(row.id, "partner.id", partners);
+    text(row.name, "partner.name");
+    if (!isMonitoringMccMnc(row.mcc_mnc)) throw new MonitoringValidationError("partner.mcc_mnc");
+    status(row.status, ["pending", "active", "suspended", "decommissioned"], "partner.status");
+  }
+  const instances = new Set<string>();
+  for (const item of inventory.outgoing) {
+    const row = object(item, "outgoing instance");
+    identifier(row.service_instance_id, "outgoing.service_instance_id", instances);
+    identifier(row.service_specification_id, "outgoing.service_specification_id");
+    identifier(row.zone_id, "outgoing.zone_id");
+    identifier(row.partner_op_id, "outgoing.partner_op_id");
+    if (inventory.partners_complete && !partners.has(row.partner_op_id.toLowerCase()))
+      throw new MonitoringValidationError("outgoing instance partner is missing");
+    if (typeof row.app_provider_id !== "string" || !row.app_provider_id.trim())
+      throw new MonitoringValidationError("outgoing.app_provider_id");
+    status(row.state, ["creating", "active", "failed", "terminated"], "outgoing.state");
+    awareTimestamp(row.created_at, "outgoing.created_at");
+    awareTimestamp(row.updated_at, "outgoing.updated_at");
+    if (row.terminated_at !== null) awareTimestamp(row.terminated_at, "outgoing.terminated_at");
+    if (
+      (row.state === "terminated") !== (row.terminated_at !== null) ||
+      Date.parse(row.updated_at) < Date.parse(row.created_at) ||
+      (row.terminated_at !== null &&
+        (Date.parse(row.terminated_at) < Date.parse(row.created_at) ||
+          Date.parse(row.terminated_at) > Date.parse(row.updated_at)))
+    )
+      throw new MonitoringValidationError("outgoing lifecycle times");
+  }
+  return value as FederationMonitoringInventory;
 }
 
 export function parseCurrentUsage(

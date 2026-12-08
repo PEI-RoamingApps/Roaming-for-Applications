@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Sidebar, type Route } from './components/Sidebar'
 import { useOperatorSession } from './components/SessionGuard'
 import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
+import { loadFederationInventory } from './lib/federationMonitoring'
 import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
 import { OverviewPage } from './pages/OverviewPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { LiveZonesPage } from './pages/LiveZonesPage'
 import { LiveZoneDetailsRoute } from './pages/LiveZoneDetailsPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { FederationPage } from './pages/FederationPage'
 
 const routes: Route[] = ['overview', 'zones', 'federation', 'history', 'settings']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
@@ -35,6 +37,11 @@ export default function App() {
   const scope = useMonitoringEndpoint('scope', loadScope)
   const fragment = useHashLocation()
   const route = routeFor(fragment)
+  const providerId = scope.data && !isAmbiguousScope(scope.data) ? scope.data.provider_id : null
+  const federation = useMonitoringEndpoint(
+    providerId && (route === 'overview' || route === 'federation') ? `federation:${providerId}` : null,
+    signal => loadFederationInventory(providerId!, signal),
+  )
   const zoneId = fragment.startsWith('zones/') ? fragment.slice('zones/'.length) : ''
   const historyZoneId = fragment.startsWith('history/') ? fragment.slice('history/'.length) : ''
   const liveZone = !DemoZonesRoute && zoneId ? scope.data?.zones.find(item => item.id.toLowerCase() === zoneId) : undefined
@@ -81,7 +88,9 @@ export default function App() {
       <main id="main-content" tabIndex={-1} className="app-main mx-auto max-w-none px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
         <div className="mx-auto max-w-[1460px]">
           {route === 'overview' ? (
-            <OverviewPage scope={scope} />
+            <OverviewPage scope={scope} federation={federation} />
+          ) : route === 'federation' ? (
+            <FederationPage scope={scope} federation={federation} />
           ) : route === 'history' ? (
             <HistoryPage scope={scope} zoneId={historyZoneId} />
           ) : route === 'zones' ? (

@@ -91,7 +91,7 @@ function sameApplication(a: MonitoredApplication, b: MonitoredApplication): bool
 function instanceIdentity(rows: CurrentWorkload[]): InstanceIdentity | null {
   const inventories = rows.flatMap(({ inventory }) => (inventory ? [inventory] : []));
   const [inventory] = inventories;
-  if (!inventory) return null;
+  if (!inventory || inventories.length !== rows.length) return null;
   const specId = inventory.service_specification_id.toLowerCase();
   if (
     inventories.some(
@@ -130,11 +130,7 @@ function consumptionShare(key: InventoryMetric, total: number | null, denominato
   return agreesWithOperatorTotal(key, total, denominator) ? 1 : null;
 }
 
-function groupMetric(
-  rows: CurrentWorkload[],
-  key: InventoryMetric,
-  denominator: number | null,
-): GroupMetric {
+export function workloadMetricCoverage(rows: CurrentWorkload[], key: InventoryMetric) {
   const verified = rows
     .map((row) => verifiedWorkloadMetric(row, key))
     .filter((value) => value !== null);
@@ -145,20 +141,36 @@ function groupMetric(
       ? verified.reduce((total, value) => total + value, 0)
       : null;
   const total = sum !== null && Number.isFinite(sum) ? sum : null;
-  return { complete, measured, total, share: consumptionShare(key, total, denominator) };
+  return { complete, measured, total };
 }
 
-export function summarizeApplicationInventory(usage: CurrentUsage) {
-  const workloads = new Map(
-    usage.workloads.map((row) => [row.capability_instance_id.toLowerCase(), row]),
-  );
+function groupMetric(
+  rows: CurrentWorkload[],
+  key: InventoryMetric,
+  denominator: number | null,
+): GroupMetric {
+  const metric = workloadMetricCoverage(rows, key);
+  return { ...metric, share: consumptionShare(key, metric.total, denominator) };
+}
+
+export function distinctWorkloads(rows: CurrentWorkload[]): CurrentWorkload[] {
+  return [...new Map(rows.map((row) => [row.capability_instance_id.toLowerCase(), row])).values()];
+}
+
+export function workloadsByServiceInstance(workloads: CurrentWorkload[]) {
   const instances = new Map<string, CurrentWorkload[]>();
-  for (const row of workloads.values()) {
+  for (const row of workloads) {
     const id = row.service_instance_id.toLowerCase();
     const previous = instances.get(id);
     if (previous) previous.push(row);
     else instances.set(id, [row]);
   }
+  return instances;
+}
+
+export function summarizeApplicationInventory(usage: CurrentUsage) {
+  const workloads = distinctWorkloads(usage.workloads);
+  const instances = workloadsByServiceInstance(workloads);
 
   const grouped = new Map<
     string,
@@ -209,7 +221,7 @@ export function summarizeApplicationInventory(usage: CurrentUsage) {
   const denominators = new Map(
     inventoryMetricKeys.map((key) => {
       const reported = verifiedMetric(usage, key);
-      const computed = groupMetric([...workloads.values()], key, null).total;
+      const computed = workloadMetricCoverage(workloads, key).total;
       const matches =
         reported !== null && computed !== null && agreesWithOperatorTotal(key, computed, reported);
       return [key, matches ? reported : null] as const;

@@ -1,10 +1,16 @@
 import { useMemo, type ReactNode } from "react";
 import { HistoricalMonitoring } from "../components/HistoricalMonitoring";
+import { FederationIndicators } from "../components/FederationIndicators";
 import { MonitoredApplications } from "../components/MonitoredApplications";
 import { MonitoredWorkloads } from "../components/MonitoredWorkloads";
 import { MetricCard } from "../components/MetricCard";
-import { useMonitoringEndpoint, type MonitoringSnapshot } from "../hooks/useMonitoringEndpoint";
+import {
+  useMonitoringEndpoint,
+  type MonitoringEndpoint,
+  type MonitoringSnapshot,
+} from "../hooks/useMonitoringEndpoint";
 import { summarizeApplicationInventory } from "../lib/applicationInventory";
+import { federationCount, summarizeIncomingFederation } from "../lib/federationMonitoring";
 import {
   formatBytes,
   formatCpu,
@@ -12,7 +18,11 @@ import {
   loadOperatorUsage,
   verifiedMetric,
 } from "../lib/liveMonitoring";
-import type { CurrentUsage, MonitoringScope } from "../types/monitoringApi";
+import type {
+  CurrentUsage,
+  FederationMonitoringInventory,
+  MonitoringScope,
+} from "../types/monitoringApi";
 
 function quality(state: MonitoringSnapshot<unknown>): string {
   if (state.loading) return "Loading";
@@ -34,7 +44,13 @@ function Coverage({ usage, metric }: { usage: CurrentUsage | null; metric: strin
 
 type Endpoint<T> = MonitoringSnapshot<T> & { refresh: () => void; checking: boolean };
 
-export function OverviewPage({ scope }: { scope: Endpoint<MonitoringScope> }) {
+export function OverviewPage({
+  scope,
+  federation,
+}: {
+  scope: Endpoint<MonitoringScope>;
+  federation: MonitoringEndpoint<FederationMonitoringInventory>;
+}) {
   const usage = useMonitoringEndpoint(
     isAmbiguousScope(scope.data) ? null : "operator-usage",
     loadOperatorUsage,
@@ -47,6 +63,7 @@ export function OverviewPage({ scope }: { scope: Endpoint<MonitoringScope> }) {
     <OverviewContent
       scope={scope}
       usage={usage}
+      federation={federation}
       history={
         <HistoricalMonitoring
           target={provider && !ambiguous ? { dimension: "operator", id: provider } : null}
@@ -63,10 +80,12 @@ export function OverviewPage({ scope }: { scope: Endpoint<MonitoringScope> }) {
 export function OverviewContent({
   scope,
   usage,
+  federation,
   history,
 }: {
   scope: Endpoint<MonitoringScope>;
   usage: Endpoint<CurrentUsage>;
+  federation?: MonitoringEndpoint<FederationMonitoringInventory>;
   history?: ReactNode;
 }) {
   const ambiguous = isAmbiguousScope(scope.data);
@@ -74,6 +93,10 @@ export function OverviewContent({
     !!scope.data && !!usage.data && usage.data.dimension_id !== scope.data.provider_id;
   const current = ambiguous || mismatchedProvider ? null : usage.data;
   const inventory = useMemo(() => current && summarizeApplicationInventory(current), [current]);
+  const incoming = useMemo(
+    () => current && !usage.error && summarizeIncomingFederation(current, null),
+    [current, usage.error],
+  );
   const cpu = verifiedMetric(current, "cpu_millicores");
   const memory = verifiedMetric(current, "memory_bytes");
   const ephemeral = verifiedMetric(current, "ephemeral_storage_used_bytes");
@@ -125,17 +148,13 @@ export function OverviewContent({
     },
     {
       title: "Confirmed incoming federated instances",
-      value:
-        inventory &&
-        (inventory.incoming > 0 ||
-          inventory.unknownOrigin < inventory.serviceInstances ||
-          !inventory.serviceInstances)
-          ? inventory.incoming
-          : "Unavailable",
+      value: incoming
+        ? federationCount(incoming.incoming.length, incoming.unknown.length === 0)
+        : "Unavailable",
       icon: "zones" as const,
-      note: inventory
-        ? `${inventory.unknownOrigin} of ${inventory.serviceInstances} instances have unknown origin`
-        : "Deployment origin reported by the local inventory",
+      note: incoming
+        ? `Local monitoring scope · ${incoming.unknown.length} with unknown origin`
+        : "Deployment origin within local monitoring scope",
     },
   ];
 
@@ -182,6 +201,7 @@ export function OverviewContent({
           onClick={() => {
             scope.refresh();
             usage.refresh();
+            federation?.refresh();
           }}
           disabled={scope.checking || usage.checking || (scope.refreshing && usage.refreshing)}
         >
@@ -258,6 +278,7 @@ export function OverviewContent({
           availability are not reported here.
         </p>
       </section>
+      {federation && <FederationIndicators endpoint={federation} overview />}
       <MonitoredApplications inventory={inventory} />
       {history}
       <MonitoredWorkloads workloads={current?.workloads ?? null} />
