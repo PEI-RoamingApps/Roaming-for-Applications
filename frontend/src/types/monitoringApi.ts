@@ -73,6 +73,37 @@ export interface WorkloadSample extends ResourceValues {
   pods?: PodUsage[]
 }
 
+export type WorkloadOrigin = 'local' | 'incoming_federated' | 'unknown'
+export type WorkloadLifecycle =
+  | 'creating'
+  | 'active'
+  | 'updating'
+  | 'degraded'
+  | 'failed'
+  | 'terminating'
+  | 'terminated'
+  | 'unknown'
+
+export interface MonitoredApplication {
+  app_registration_id: string
+  app_id: string
+  name: string
+}
+
+export interface CurrentWorkloadInventory {
+  service_specification_id: string
+  service_specification_name: string
+  service_specification_version: string
+  service_instance_ref: string
+  service_instance_state: WorkloadLifecycle
+  capability_ref: string
+  capability_state: WorkloadLifecycle
+  app_provider_id: string
+  origin: WorkloadOrigin
+  federation_partner_ref?: string | null
+  application?: MonitoredApplication | null
+}
+
 export interface CurrentWorkload {
   capability_instance_id: string
   service_instance_id: string
@@ -81,6 +112,7 @@ export interface CurrentWorkload {
   external_id: string | null
   sample?: WorkloadSample | null
   reason?: string | null
+  inventory?: CurrentWorkloadInventory | null
 }
 
 export interface ContributorCoverage {

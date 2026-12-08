@@ -10,6 +10,16 @@ export class MonitoringValidationError extends Error {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const usageStatuses = ["available", "partial", "unavailable"];
 const metricStatuses = ["available", "incomplete", "unavailable"];
+const lifecycleStates = [
+  "creating",
+  "active",
+  "updating",
+  "degraded",
+  "failed",
+  "terminating",
+  "terminated",
+  "unknown",
+];
 const byteFields = [
   "memory_bytes",
   "ephemeral_storage_used_bytes",
@@ -119,6 +129,46 @@ export function usageStatus(value: unknown, name: string): void {
   status(value, usageStatuses, name);
 }
 
+function workloadInventory(value: unknown): void {
+  if (value == null) return;
+  const inventory = object(value, "workload.inventory");
+  const specificationId = inventory.service_specification_id;
+  identifier(specificationId, "inventory.service_specification_id");
+  for (const key of [
+    "service_specification_name",
+    "service_specification_version",
+    "service_instance_ref",
+    "capability_ref",
+    "app_provider_id",
+  ]) {
+    text(inventory[key], `inventory.${key}`);
+  }
+  status(inventory.service_instance_state, lifecycleStates, "inventory.service_instance_state");
+  status(inventory.capability_state, lifecycleStates, "inventory.capability_state");
+  status(inventory.origin, ["local", "incoming_federated", "unknown"], "inventory.origin");
+  const partner = inventory.federation_partner_ref;
+  if (inventory.origin === "incoming_federated") {
+    if (typeof partner !== "string" || !partner.trim())
+      throw new MonitoringValidationError("inventory.federation_partner_ref");
+  } else if (partner != null) {
+    throw new MonitoringValidationError("inventory.federation_partner_ref");
+  }
+  if (inventory.application != null) {
+    const application = object(inventory.application, "inventory.application");
+    const registrationId = application.app_registration_id;
+    identifier(registrationId, "application.app_registration_id");
+    identifier(application.app_id, "application.app_id");
+    text(application.name, "application.name");
+    if (
+      inventory.origin !== "local" ||
+      registrationId.toLowerCase() !== specificationId.toLowerCase()
+    )
+      throw new MonitoringValidationError(
+        "application registration does not match local specification",
+      );
+  }
+}
+
 export function parseMonitoringScope(value: unknown): MonitoringScope {
   const scope = object(value, "scope");
   if (typeof scope.provider_id !== "string" || !scope.provider_id.trim())
@@ -203,6 +253,7 @@ export function parseCurrentUsage(
     nullableText(row.control_path_ref, "control_path_ref");
     nullableText(row.external_id, "external_id");
     nullableText(row.reason, "workload.reason");
+    workloadInventory(row.inventory);
     if (row.sample !== undefined && row.sample !== null) {
       const sample = object(row.sample, "sample");
       text(sample.namespace, "sample.namespace");

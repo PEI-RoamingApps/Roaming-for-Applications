@@ -1,14 +1,15 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { HistoricalMonitoring } from "../components/HistoricalMonitoring";
+import { MonitoredApplications } from "../components/MonitoredApplications";
 import { MonitoredWorkloads } from "../components/MonitoredWorkloads";
 import { MetricCard } from "../components/MetricCard";
 import { useMonitoringEndpoint, type MonitoringSnapshot } from "../hooks/useMonitoringEndpoint";
+import { summarizeApplicationInventory } from "../lib/applicationInventory";
 import {
   formatBytes,
   formatCpu,
   isAmbiguousScope,
   loadOperatorUsage,
-  serviceInstanceCount,
   verifiedMetric,
 } from "../lib/liveMonitoring";
 import type { CurrentUsage, MonitoringScope } from "../types/monitoringApi";
@@ -72,6 +73,7 @@ export function OverviewContent({
   const mismatchedProvider =
     !!scope.data && !!usage.data && usage.data.dimension_id !== scope.data.provider_id;
   const current = ambiguous || mismatchedProvider ? null : usage.data;
+  const inventory = useMemo(() => current && summarizeApplicationInventory(current), [current]);
   const cpu = verifiedMetric(current, "cpu_millicores");
   const memory = verifiedMetric(current, "memory_bytes");
   const ephemeral = verifiedMetric(current, "ephemeral_storage_used_bytes");
@@ -88,7 +90,7 @@ export function OverviewContent({
     },
     {
       title: "Monitored service instances",
-      value: serviceInstanceCount(current) ?? "Unavailable",
+      value: inventory?.serviceInstances ?? "Unavailable",
       icon: "server" as const,
       note: "Distinct service instance IDs in monitored inventory",
     },
@@ -109,6 +111,31 @@ export function OverviewContent({
       value: formatBytes(memory),
       icon: "server" as const,
       note: "Aggregate across complete workload coverage",
+    },
+    {
+      title: "Monitored inventory groups",
+      value:
+        inventory && (inventory.groups.length > 0 || !inventory.serviceInstances)
+          ? inventory.groups.length
+          : "Unavailable",
+      icon: "apps" as const,
+      note: inventory
+        ? `${inventory.applications} application registrations · ${inventory.specifications} service specifications`
+        : "Verified applications and service specifications",
+    },
+    {
+      title: "Confirmed incoming federated instances",
+      value:
+        inventory &&
+        (inventory.incoming > 0 ||
+          inventory.unknownOrigin < inventory.serviceInstances ||
+          !inventory.serviceInstances)
+          ? inventory.incoming
+          : "Unavailable",
+      icon: "zones" as const,
+      note: inventory
+        ? `${inventory.unknownOrigin} of ${inventory.serviceInstances} instances have unknown origin`
+        : "Deployment origin reported by the local inventory",
     },
   ];
 
@@ -231,6 +258,7 @@ export function OverviewContent({
           availability are not reported here.
         </p>
       </section>
+      <MonitoredApplications inventory={inventory} />
       {history}
       <MonitoredWorkloads workloads={current?.workloads ?? null} />
     </>
