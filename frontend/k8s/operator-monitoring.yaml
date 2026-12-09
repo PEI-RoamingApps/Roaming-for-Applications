@@ -17,7 +17,7 @@ spec:
 
       containers:
         - name: frontend
-          image: operator-monitoring:c7ecf80-demo
+          image: operator-monitoring:cd57387
           imagePullPolicy: Never
 
           ports:
