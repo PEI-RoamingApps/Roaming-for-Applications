@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NodeUsage } from "../types/monitoringApi";
 import { localZone, usage } from "../test/monitoringFixtures";
 import {
+  allocationWorker,
   controlPath,
   nodeUsage,
   pathChoices,
@@ -10,7 +11,11 @@ import {
   worker,
   zoneUsage,
 } from "../test/zoneMonitoringFixtures";
-import { nodeCapacityUtilization } from "./liveMonitoring";
+import {
+  nodeAllocationEstimate,
+  nodeCapacityUtilization,
+  utilizationPressure,
+} from "./liveMonitoring";
 import {
   MonitoringValidationError,
   parseCurrentUsage,
@@ -156,5 +161,75 @@ describe("node utilization", () => {
     ).toBeNull();
     expect(nodeCapacityUtilization({ ...worker, metric_details: undefined }, "cpu")).toBeNull();
     expect(nodeCapacityUtilization(worker, "memory")).toBeNull();
+  });
+});
+
+describe("allocation and pressure", () => {
+  const allocation = allocationWorker.allocation!;
+  it("preserves verified zero limits, partial coverage and authoritative condition timestamps", () => {
+    const response = { ...nodeUsage(), nodes: [allocationWorker] };
+    expect(parseNodeUsage(response, localZone)).toBe(response);
+    expect(allocation.cpu?.configured_container_limit_sum).toBe(0);
+    expect(allocation.memory?.configured_container_limit_sum).toBeNull();
+    expect(allocationWorker.conditions?.DiskPressure?.status).toBe("False");
+    const contradictory = {
+      ...allocationWorker,
+      allocation: { ...allocation, cpu: { ...allocation.cpu, accounted_pods: 1 } },
+    };
+    expect(() => parseNodeUsage({ ...response, nodes: [contradictory] }, localZone)).toThrow(
+      MonitoringValidationError,
+    );
+  });
+
+  it("uses verified allocatable for requests, preserves negative headroom, and skips partial requests", () => {
+    const cpu = nodeAllocationEstimate(allocationWorker, "cpu");
+    expect(cpu.ratio).toBeCloseTo(105.263);
+    expect(cpu.headroom).toBe(-200);
+    expect(nodeAllocationEstimate(allocationWorker, "memory")).toEqual({
+      ratio: null,
+      headroom: null,
+    });
+    const { cpu_allocatable_millicores: omitted, ...missing } = allocationWorker;
+    expect(nodeAllocationEstimate(missing, "cpu")).toEqual({ ratio: null, headroom: null });
+    expect(
+      nodeAllocationEstimate({ ...allocationWorker, cpu_allocatable_millicores: 0 }, "cpu"),
+    ).toEqual({ ratio: null, headroom: -4000 });
+    expect(
+      nodeAllocationEstimate(
+        {
+          ...allocationWorker,
+          allocation: {
+            ...allocation,
+            cpu: { ...allocation.cpu!, pod_spec_requests: 0 },
+          },
+        },
+        "cpu",
+      ),
+    ).toEqual({ ratio: 0, headroom: 3800 });
+  });
+
+  it("evaluates CPU, memory and filesystem pressure independently", () => {
+    expect(utilizationPressure(nodeCapacityUtilization(allocationWorker, "cpu"))).toBe("elevated");
+    expect(utilizationPressure(nodeCapacityUtilization(allocationWorker, "memory"))).toBe(
+      "unknown",
+    );
+    expect(utilizationPressure(nodeCapacityUtilization(allocationWorker, "filesystem"))).toBe(
+      "high",
+    );
+    expect(
+      nodeCapacityUtilization({ ...allocationWorker, storage_mountpoint: null }, "filesystem"),
+    ).toBeNull();
+  });
+
+  it.each([
+    [0, "normal"],
+    [79.9, "normal"],
+    [80, "elevated"],
+    [89.9, "elevated"],
+    [90, "high"],
+    [120, "high"],
+    [null, "unknown"],
+  ] as const)("classifies verified utilization %s as %s", (value, pressure) => {
+    expect(utilizationPressure(value)).toBe(pressure);
   });
 });

@@ -138,6 +138,7 @@ export interface CurrentWorkload {
   zone_id: string
   control_path_ref: string | null
   external_id: string | null
+  identity_verified?: boolean | null
   sample?: WorkloadSample | null
   reason?: string | null
   inventory?: CurrentWorkloadInventory | null
@@ -157,6 +158,35 @@ export interface CurrentUsage {
   metrics: MetricMap<number>
   coverage: MetricMap<ContributorCoverage>
   workloads: CurrentWorkload[]
+}
+
+export type NodeConditionName = 'Ready' | 'MemoryPressure' | 'DiskPressure' | 'PIDPressure'
+
+export interface NodeCondition {
+  status: 'True' | 'False' | 'Unknown'
+  last_transition_at?: MonitoringTimestamp | null
+}
+
+export interface NodeAllocationMetric {
+  pod_spec_requests?: number | null
+  configured_container_limit_sum?: number | null
+  scheduled_pods: number
+  accounted_pods: number
+  unsupported_pods: number
+  containers: number
+  containers_with_limit: number
+  invalid_container_limits: number
+  pods_with_pod_limit: number
+}
+
+export interface NodeAllocation {
+  source: 'kubernetes_pod_api'
+  status: 'available' | 'unavailable'
+  reason?: string | null
+  observed_at?: MonitoringTimestamp | null
+  completed_at?: MonitoringTimestamp | null
+  cpu?: NodeAllocationMetric | null
+  memory?: NodeAllocationMetric | null
 }
 
 export interface NodeUsage {
@@ -180,6 +210,8 @@ export interface NodeUsage {
   storage_free_bytes?: number | null
   storage_available_bytes?: number | null
   metric_details?: MetricMap<MetricDetails>
+  allocation?: NodeAllocation | null
+  conditions?: Partial<Record<NodeConditionName, NodeCondition>>
 }
 
 export interface NodeUsageResponse {

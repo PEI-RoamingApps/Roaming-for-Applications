@@ -30,13 +30,16 @@ export async function loadZoneNodes(
 
 export function nodeCapacityUtilization(
   node: NodeUsage,
-  resource: "cpu" | "memory",
+  resource: "cpu" | "memory" | "filesystem",
 ): number | null {
   if (node.status === "unavailable") return null;
+  if (resource === "filesystem" && !node.storage_mountpoint) return null;
   const [usageField, capacityField] =
     resource === "cpu"
       ? (["cpu_millicores", "cpu_capacity_millicores"] as const)
-      : (["memory_bytes", "memory_capacity_bytes"] as const);
+      : resource === "memory"
+        ? (["memory_bytes", "memory_capacity_bytes"] as const)
+        : (["storage_used_bytes", "storage_capacity_bytes"] as const);
   const usage = node[usageField];
   const capacity = node[capacityField];
   if (
@@ -54,6 +57,52 @@ export function nodeCapacityUtilization(
   }
   const percent = (usage / capacity) * 100;
   return Number.isFinite(percent) ? percent : null;
+}
+
+export function nodeAllocationEstimate(node: NodeUsage, resource: "cpu" | "memory") {
+  const unavailable = { ratio: null, headroom: null };
+  if (node.allocation?.status !== "available") return unavailable;
+  const metric = node.allocation[resource];
+  const requested = metric?.pod_spec_requests;
+  const field = resource === "cpu" ? "cpu_allocatable_millicores" : "memory_allocatable_bytes";
+  const allocatable = node[field];
+  const quality = node.metric_details?.[field]?.status;
+  if (
+    !metric ||
+    requested == null ||
+    !Number.isFinite(requested) ||
+    requested < 0 ||
+    metric.accounted_pods !== metric.scheduled_pods ||
+    allocatable == null ||
+    !Number.isFinite(allocatable) ||
+    allocatable < 0 ||
+    (quality
+      ? quality !== "available"
+      : node.status !== "available" && node.source !== "metrics.k8s.io")
+  )
+    return unavailable;
+  const ratio = allocatable > 0 ? (requested / allocatable) * 100 : null;
+  return {
+    ratio: Number.isFinite(ratio) ? ratio : null,
+    headroom: allocatable - requested,
+  };
+}
+
+const defaultPressureThresholds = { elevated: 80, high: 90 };
+const configuredElevated = Number(import.meta.env.VITE_MONITORING_PRESSURE_ELEVATED);
+const configuredHigh = Number(import.meta.env.VITE_MONITORING_PRESSURE_HIGH);
+const pressureThresholds =
+  configuredElevated > 0 && configuredHigh > configuredElevated && configuredHigh <= 100
+    ? { elevated: configuredElevated, high: configuredHigh }
+    : defaultPressureThresholds;
+
+export function utilizationPressure(
+  utilization: number | null,
+  thresholds = pressureThresholds,
+): "unknown" | "normal" | "elevated" | "high" {
+  if (utilization === null || !Number.isFinite(utilization) || utilization < 0) return "unknown";
+  if (utilization >= thresholds.high) return "high";
+  return utilization >= thresholds.elevated ? "elevated" : "normal";
 }
 
 export function isAmbiguousScope(scope: MonitoringScope | null): boolean {

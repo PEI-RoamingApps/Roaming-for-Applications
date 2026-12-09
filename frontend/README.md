@@ -76,6 +76,14 @@ CPU and memory show usage, capacity and allocatable separately. The utilization 
 
 The active adapter determines which readings and timestamps are available. Node monitoring distinguishes absent paths, unsupported adapters, failed collection, empty inventories and partial responses. The interface preserves measured zeros and marks missing readings unavailable. It shows observation, evaluation and individual sample times when reported.
 
+### Node allocation and utilization pressure
+
+Zone Details displays total node measurements beside the Kubernetes node's capacity and allocatable resources. Pod-spec requests and explicit configured container limit sums come from the optional Pod inventory, with coverage for each resource. A verified request and comparable allocatable value provide a requested/allocatable percentage and an estimate of unrequested allocatable. Overcommit remains visible as negative headroom. The scheduler also considers placement constraints and live scheduler state.
+
+The CPU, memory and selected filesystem badges independently use verified usage divided by capacity. Default thresholds are 80% for elevated and 90% for high. Set both `VITE_MONITORING_PRESSURE_ELEVATED` and `VITE_MONITORING_PRESSURE_HIGH` at build time to override them with increasing positive percentages up to 100. Missing comparisons show unknown. Actual Kubernetes conditions appear separately. Pressure is shown for inspected control paths in Zone Details. The dashboard has no verified identity for aggregating capacity across paths and no source that equates node filesystem space with Kubernetes ephemeral-storage allocations.
+
+Federation agreement terms have distinct contractual reserved resources and quota limits. The agreement inventory is separate from these node views and a scheduler allocation or reservation ledger would require a dedicated source.
+
 ## Historical resource usage and period comparisons
 
 Overview and zone details load history when a preset is selected. The History page starts with one hour of operator history, supports switching to a local zone, and offers custom UTC date and time inputs. The 15-minute, 1-hour, 24-hour and 7-day presets use 30-, 30-, 120- and 600-second steps, respectively. A range includes its starting point and each subsequent step through its end. At most 3,000 evaluation points are allowed. Custom ranges use a whole-second step of at least 30 seconds, increased as needed. The selected resolution and point count are displayed.

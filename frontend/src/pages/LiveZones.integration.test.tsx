@@ -12,6 +12,7 @@ import {
   operator,
 } from "../test/monitoringFixtures";
 import {
+  allocationWorker,
   controlPath,
   missingZone,
   nodeUsage,
@@ -342,6 +343,26 @@ it("keeps reported capacity visible when node usage collection is unavailable", 
   expect(columns[1].textContent).toContain("UsageUnavailable");
   expect(columns[1].textContent).toContain("Usage / node capacityUnavailable");
   expect(columns[2].textContent).toContain("Capacity4 KiB");
+});
+
+it("renders pod-spec demand and pressure independently from node use and Kubernetes conditions", async () => {
+  const ui = prepare(`zones/${localZone}`);
+  ui.queue(nodesPath(), Response.json({ ...nodeUsage(), nodes: [allocationWorker] }));
+  await ui.start();
+  const columns = ui.element.querySelectorAll('[aria-label="Infrastructure nodes table"] tbody td');
+  expect(columns[0].textContent).toContain("Kubernetes conditionsDisk pressure False");
+  expect(columns[0].textContent).toContain("Pod API snapshot");
+  expect(columns[1].textContent).toContain("Usage3,200 mCPU");
+  expect(columns[1].textContent).toContain("Elevated utilization");
+  expect(columns[1].textContent).toContain("Pod-spec requests4,000 mCPU");
+  expect(columns[1].textContent).toContain(
+    "Estimated unrequested allocatable−200 mCPU · Overcommitted",
+  );
+  expect(columns[1].textContent).toContain("1/3 containers with a finite limit");
+  expect(columns[2].textContent).toContain("Pod-spec requestsUnavailable");
+  expect(columns[2].textContent).toContain("1/2 scheduled pods accounted for · 1 unsupported");
+  expect(columns[2].textContent).toContain("Utilization unknown");
+  expect(columns[3].textContent).toContain("High utilization");
 });
 
 it("recovers path discovery when a selected path is no longer available", async () => {

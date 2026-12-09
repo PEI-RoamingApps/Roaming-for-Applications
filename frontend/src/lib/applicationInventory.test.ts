@@ -6,7 +6,11 @@ import {
 } from "../test/applicationInventoryFixtures";
 import { ambiguousWorkloadUsage, usage } from "../test/monitoringFixtures";
 import type { CurrentUsage } from "../types/monitoringApi";
-import { summarizeApplicationInventory, verifiedWorkloadMetric } from "./applicationInventory";
+import {
+  measuredWorkloadMetric,
+  summarizeApplicationInventory,
+  verifiedWorkloadMetric,
+} from "./applicationInventory";
 import { parseCurrentUsage } from "./monitoringValidation";
 import { verifiedMetric } from "./liveMonitoring";
 
@@ -251,6 +255,9 @@ it("verifies legacy CPU and memory only with a full distinct PodMetrics sample",
   expect(verifiedWorkloadMetric(row, "cpu_millicores")).toBe(5);
   expect(verifiedWorkloadMetric(row, "memory_bytes")).toBe(0);
   expect(verifiedWorkloadMetric(row, "ephemeral_storage_used_bytes")).toBeNull();
+  const provisional = { ...row, identity_verified: false };
+  expect(measuredWorkloadMetric(provisional, "cpu_millicores")).toBe(5);
+  expect(verifiedWorkloadMetric(provisional, "cpu_millicores")).toBeNull();
   row.sample.pods[1].name = "a";
   expect(verifiedWorkloadMetric(row, "memory_bytes")).toBeNull();
 });

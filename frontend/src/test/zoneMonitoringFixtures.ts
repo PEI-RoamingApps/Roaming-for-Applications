@@ -72,6 +72,48 @@ export const worker: NodeUsage = {
   },
 };
 
+export const allocationWorker: NodeUsage = {
+  ...worker,
+  cpu_millicores: 3200,
+  storage_used_bytes: 15000,
+  metric_details: {
+    ...worker.metric_details,
+    cpu_allocatable_millicores: { status: "available" },
+    storage_used_bytes: { status: "available" },
+    storage_capacity_bytes: { status: "available" },
+  },
+  conditions: {
+    DiskPressure: { status: "False", last_transition_at: observedAt },
+  },
+  allocation: {
+    source: "kubernetes_pod_api",
+    status: "available",
+    observed_at: evaluatedAt,
+    cpu: {
+      pod_spec_requests: 4000,
+      configured_container_limit_sum: 0,
+      scheduled_pods: 2,
+      accounted_pods: 2,
+      unsupported_pods: 0,
+      containers: 3,
+      containers_with_limit: 1,
+      invalid_container_limits: 0,
+      pods_with_pod_limit: 0,
+    },
+    memory: {
+      pod_spec_requests: null,
+      configured_container_limit_sum: null,
+      scheduled_pods: 2,
+      accounted_pods: 1,
+      unsupported_pods: 1,
+      containers: 3,
+      containers_with_limit: 0,
+      invalid_container_limits: 0,
+      pods_with_pod_limit: 1,
+    },
+  },
+};
+
 export function nodeUsage(
   zoneId = localZone,
   path = controlPath,

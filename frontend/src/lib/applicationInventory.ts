@@ -53,7 +53,12 @@ export function measuredWorkloadMetric(row: CurrentWorkload, key: InventoryMetri
 export function verifiedWorkloadMetric(row: CurrentWorkload, key: InventoryMetric): number | null {
   const amount = measuredWorkloadMetric(row, key);
   const { sample } = row;
-  if (amount === null || !sample || sample.metric_details?.[key]?.status === "incomplete") {
+  if (
+    row.identity_verified === false ||
+    amount === null ||
+    !sample ||
+    sample.metric_details?.[key]?.status === "incomplete"
+  ) {
     return null;
   }
 

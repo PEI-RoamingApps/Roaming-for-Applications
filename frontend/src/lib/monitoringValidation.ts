@@ -313,10 +313,28 @@ export function parseCurrentUsage(
     nullableText(row.control_path_ref, "control_path_ref");
     nullableText(row.external_id, "external_id");
     nullableText(row.reason, "workload.reason");
+    if (row.identity_verified != null && typeof row.identity_verified !== "boolean")
+      throw new MonitoringValidationError("workload.identity_verified");
+    if (row.identity_verified === true && (row.sample == null || row.reason != null))
+      throw new MonitoringValidationError("workload verified identity");
     workloadInventory(row.inventory);
     if (row.sample !== undefined && row.sample !== null) {
       const sample = object(row.sample, "sample");
       text(sample.namespace, "sample.namespace");
+      if (sample.resource_identity != null || row.identity_verified === true) {
+        const identity = object(sample.resource_identity, "sample.resource_identity");
+        identifier(identity.cluster_uid, "cluster_uid");
+        if (identity.namespace !== sample.namespace)
+          throw new MonitoringValidationError("sample.resource_identity namespace");
+        const controllers = Object.entries(object(identity.controllers, "controllers"));
+        if (!controllers.length || controllers.length > 32)
+          throw new MonitoringValidationError("controller count");
+        const uids = new Set<string>();
+        for (const [name, uid] of controllers) {
+          if (!name || name.length > 253) throw new MonitoringValidationError("controller name");
+          identifier(uid, "controller UID", uids);
+        }
+      }
       text(sample.source, "sample.source");
       status(sample.status, usageStatuses, "sample.status");
       nullableText(sample.reason, "sample.reason");
@@ -400,8 +418,80 @@ export function parseNodeUsage(
     nullableText(node.reason, "node.reason");
     nullableText(node.storage_mountpoint, "node.storage_mountpoint");
     measurementMetadata(node, "node");
+    if (node.allocation != null) nodeAllocation(node.allocation);
+    if (node.conditions !== undefined) nodeConditions(node.conditions);
     for (const key of nodeCpuFields) if (node[key] != null) measurement(node[key], `node.${key}`);
     for (const key of nodeByteFields) if (node[key] != null) count(node[key], `node.${key}`);
   }
   return value as NodeUsageResponse;
+}
+
+function nodeConditions(value: unknown) {
+  for (const [key, condition] of Object.entries(object(value, "node.conditions"))) {
+    status(key, ["Ready", "MemoryPressure", "DiskPressure", "PIDPressure"], "node condition name");
+    const row = object(condition, "node condition");
+    status(row.status, ["True", "False", "Unknown"], "node condition status");
+    optionalTimestamp(row.last_transition_at, "node condition last_transition_at");
+  }
+}
+
+function nodeAllocation(value: unknown) {
+  const allocation = object(value, "node allocation");
+  if (allocation.source !== "kubernetes_pod_api")
+    throw new MonitoringValidationError("node allocation source");
+  status(allocation.status, ["available", "unavailable"], "node allocation status");
+  if (allocation.status === "unavailable") {
+    if (
+      typeof allocation.reason !== "string" ||
+      !allocation.reason.trim() ||
+      allocation.observed_at != null ||
+      allocation.completed_at != null ||
+      allocation.cpu != null ||
+      allocation.memory != null
+    )
+      throw new MonitoringValidationError("unavailable node allocation");
+    return;
+  }
+  if (allocation.reason != null) throw new MonitoringValidationError("available node allocation");
+  awareTimestamp(allocation.observed_at, "node allocation observation time");
+  if (allocation.completed_at != null) {
+    awareTimestamp(allocation.completed_at, "node allocation completion time");
+    if (Date.parse(allocation.completed_at) < Date.parse(allocation.observed_at))
+      throw new MonitoringValidationError("node allocation observation interval");
+  }
+  for (const resource of ["cpu", "memory"] as const) {
+    const metric = object(allocation[resource], `node allocation ${resource}`);
+    const {
+      scheduled_pods,
+      accounted_pods,
+      unsupported_pods,
+      containers,
+      containers_with_limit,
+      invalid_container_limits,
+      pods_with_pod_limit,
+      pod_spec_requests,
+      configured_container_limit_sum,
+    } = metric;
+    count(scheduled_pods, "scheduled_pods");
+    count(accounted_pods, "accounted_pods");
+    count(unsupported_pods, "unsupported_pods");
+    count(containers, "containers");
+    count(containers_with_limit, "containers_with_limit");
+    count(invalid_container_limits, "invalid_container_limits");
+    count(pods_with_pod_limit, "pods_with_pod_limit");
+    if (
+      accounted_pods + unsupported_pods > scheduled_pods ||
+      containers_with_limit + invalid_container_limits > containers ||
+      pods_with_pod_limit > scheduled_pods ||
+      (pod_spec_requests != null) !== (accounted_pods === scheduled_pods) ||
+      (configured_container_limit_sum != null) !==
+        (containers_with_limit > 0 && invalid_container_limits === 0)
+    )
+      throw new MonitoringValidationError("node allocation coverage");
+    const validate: (value: unknown, name: string) => void =
+      resource === "cpu" ? measurement : count;
+    if (pod_spec_requests != null) validate(pod_spec_requests, "pod_spec_requests");
+    if (configured_container_limit_sum != null)
+      validate(configured_container_limit_sum, "configured_container_limit_sum");
+  }
 }

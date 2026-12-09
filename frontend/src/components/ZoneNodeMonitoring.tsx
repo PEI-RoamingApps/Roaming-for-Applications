@@ -4,9 +4,11 @@ import {
   formatBytes,
   formatCpu,
   loadZoneNodes,
+  nodeAllocationEstimate,
   nodeCapacityUtilization,
+  utilizationPressure,
 } from "../lib/liveMonitoring";
-import type { NodeUsage } from "../types/monitoringApi";
+import type { NodeConditionName, NodeUsage } from "../types/monitoringApi";
 import { MonitoringStatus } from "./MonitoringStatus";
 
 const collectionReasons: Record<string, string> = {
@@ -45,9 +47,99 @@ const usageFields = new Set<NodeField>([
   "storage_available_bytes",
 ]);
 const percentFormat = new Intl.NumberFormat("en", { maximumSignificantDigits: 4 });
+const pressureLabels = {
+  unknown: ["Utilization unknown", "bg-zinc-100 text-zinc-700"],
+  normal: ["Normal utilization", "bg-emerald-50 text-emerald-900"],
+  elevated: ["Elevated utilization", "bg-amber-50 text-amber-950"],
+  high: ["High utilization", "bg-red-50 text-red-900"],
+} as const;
+const conditionLabels: Record<NodeConditionName, string> = {
+  Ready: "Ready",
+  MemoryPressure: "Memory pressure",
+  DiskPressure: "Disk pressure",
+  PIDPressure: "PID pressure",
+};
+const allocationReasons: Record<string, string> = {
+  pod_inventory_access_denied: "Pod inventory access denied",
+  accounting_budget_exhausted: "Pod accounting deadline reached",
+  pod_inventory_limit_exceeded: "Pod inventory size limit reached",
+  inconsistent_pod_inventory: "Pod inventory changed or was inconsistent",
+  invalid_pod_inventory: "Pod inventory could not be validated",
+  pod_inventory_failed: "Pod inventory collection failed",
+};
 
 function timestamp(value: string) {
   return <time dateTime={value}>{new Date(value).toLocaleString()}</time>;
+}
+
+function CapacityPressure({ utilization }: { utilization: number | null }) {
+  const [label, style] = pressureLabels[utilizationPressure(utilization)];
+  return (
+    <div>
+      <dt className="text-xs text-zinc-600">Usage / node capacity</dt>
+      <dd>{utilization === null ? "Unavailable" : `${percentFormat.format(utilization)}%`}</dd>
+      <dd>
+        <span className={`inline-block rounded-full px-2 py-0.5 text-xs ${style}`}>{label}</span>
+        {utilization !== null && (
+          <div className={`mt-1 h-1 w-20 overflow-hidden rounded-full ${style}`} aria-hidden="true">
+            <div
+              className="h-full bg-current"
+              style={{ width: `${Math.min(100, utilization)}%` }}
+            />
+          </div>
+        )}
+        {utilization !== null && utilization > 100 && (
+          <span className="text-xs text-zinc-600">Above reported capacity</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function AllocationMetrics({ node, type }: { node: NodeUsage; type: "cpu" | "memory" }) {
+  const metric = node.allocation?.[type];
+  const format = type === "cpu" ? formatCpu : formatBytes;
+  const { ratio, headroom } = nodeAllocationEstimate(node, type);
+  return (
+    <>
+      <div>
+        <dt className="text-xs text-zinc-600">Pod-spec requests</dt>
+        <dd>{format(metric?.pod_spec_requests ?? null)}</dd>
+        {metric && (
+          <dd className="text-xs text-zinc-600">
+            {metric.accounted_pods}/{metric.scheduled_pods} scheduled pods accounted for
+            {metric.unsupported_pods > 0 && ` · ${metric.unsupported_pods} unsupported`}
+          </dd>
+        )}
+      </div>
+      <div>
+        <dt className="text-xs text-zinc-600">Configured container limits (sum)</dt>
+        <dd>{format(metric?.configured_container_limit_sum ?? null)}</dd>
+        {metric && (
+          <dd className="text-xs text-zinc-600">
+            {metric.containers_with_limit}/{metric.containers} containers with a finite limit
+            {metric.invalid_container_limits > 0 && ` · ${metric.invalid_container_limits} invalid`}
+            {metric.pods_with_pod_limit > 0 &&
+              ` · ${metric.pods_with_pod_limit} pods with a separate pod-level limit`}
+          </dd>
+        )}
+      </div>
+      <div>
+        <dt className="text-xs text-zinc-600">Requested / allocatable</dt>
+        <dd>{ratio === null ? "Unavailable" : `${percentFormat.format(ratio)}%`}</dd>
+      </div>
+      <div>
+        <dt className="text-xs text-zinc-600">Estimated unrequested allocatable</dt>
+        <dd className={headroom !== null && headroom < 0 ? "text-red-900" : undefined}>
+          {headroom === null
+            ? format(null)
+            : headroom < 0
+              ? `−${format(-headroom)} · Overcommitted`
+              : format(headroom)}
+        </dd>
+      </div>
+    </>
+  );
 }
 
 function NodeMetric({ node, label, field }: { node: NodeUsage; label: string; field: NodeField }) {
@@ -82,10 +174,8 @@ function NodeResources({ node, type }: { node: NodeUsage; type: "cpu" | "memory"
       {fields.map(([label, field]) => (
         <NodeMetric key={field} node={node} label={label} field={field} />
       ))}
-      <div>
-        <dt className="text-xs text-zinc-600">Usage / node capacity</dt>
-        <dd>{utilization === null ? "Unavailable" : `${percentFormat.format(utilization)}%`}</dd>
-      </div>
+      <CapacityPressure utilization={utilization} />
+      <AllocationMetrics node={node} type={type} />
     </dl>
   );
 }
@@ -127,6 +217,32 @@ function NodeTable({ nodes }: { nodes: NodeUsage[] }) {
                   {!node.observed_at && !node.evaluated_at && (
                     <div>Observation time unavailable</div>
                   )}
+                  {node.allocation?.status === "available" ? (
+                    <div className="mt-2">
+                      Pod API snapshot{" "}
+                      {node.allocation.observed_at && timestamp(node.allocation.observed_at)}
+                    </div>
+                  ) : (
+                    <div className="mt-2">
+                      Pod allocation unavailable
+                      {node.allocation?.reason &&
+                        Object.hasOwn(allocationReasons, node.allocation.reason) &&
+                        ` · ${allocationReasons[node.allocation.reason]}`}
+                    </div>
+                  )}
+                  {node.conditions && Object.entries(node.conditions).length > 0 && (
+                    <div className="mt-2">
+                      <strong>Kubernetes conditions</strong>
+                      {Object.entries(node.conditions).map(([name, condition]) => (
+                        <div key={name}>
+                          {conditionLabels[name as NodeConditionName]} {condition.status}
+                          {condition.last_transition_at && (
+                            <> · {timestamp(condition.last_transition_at)}</>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </td>
               <td>
@@ -144,6 +260,7 @@ function NodeTable({ nodes }: { nodes: NodeUsage[] }) {
                   {filesystemFields.map(([label, field]) => (
                     <NodeMetric key={field} node={node} label={label} field={field} />
                   ))}
+                  <CapacityPressure utilization={nodeCapacityUtilization(node, "filesystem")} />
                 </dl>
               </td>
             </tr>
@@ -176,8 +293,10 @@ export function ZoneNodeMonitoring({ zoneId }: { zoneId: string }) {
             Infrastructure nodes
           </h2>
           <p className="mt-1 max-w-prose text-sm text-zinc-600">
-            A control path may serve multiple zones. These measurements describe its nodes and
-            filesystems.
+            A control path may serve multiple zones. Usage describes its nodes and filesystems. Pod
+            accounting covers scheduled workloads across namespaces. Unrequested allocatable is an
+            estimate. Scheduling depends on placement constraints and live scheduler state.
+            Utilization badges are monitoring heuristics.
           </p>
           <MonitoringStatus label="node monitoring" endpoint={endpoint} />
         </div>
