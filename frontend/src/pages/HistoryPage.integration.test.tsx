@@ -128,6 +128,12 @@ it("loads embedded operator history on demand and renders disconnected chart seg
   expect(ui.element.textContent).toContain("30-second resolution · 31 evaluation points");
   const chart = ui.element.querySelector<SVGSVGElement>('svg[aria-label^="CPU usage in mCPU"]')!;
   expect(chart).toBeTruthy();
+  expect(
+    chart.querySelector('[data-quality="provisional"] circle'),
+  ).toBeTruthy();
+  expect(
+    chart.querySelector('[data-quality="provisional"]')?.getAttribute("stroke-dasharray"),
+  ).toBe("5 4");
   expect(chart.querySelectorAll('[data-metric="cpu_millicores"] polyline')).toHaveLength(2);
   expect(
     [...chart.querySelectorAll("polyline")].map(

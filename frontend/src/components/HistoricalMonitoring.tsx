@@ -273,7 +273,7 @@ export function HistoricalMonitoring({
         </p>
       )}
       {target && !query && (
-        <p className="empty-table mt-3">Select a time range to load verified history.</p>
+        <p className="empty-table mt-3">Select a time range to load resource history.</p>
       )}
       {key && (
         <MonitoringStatus
@@ -300,7 +300,7 @@ export function HistoricalMonitoring({
           </div>
           {result.data.samples.length > 0 && (
             <p className="mt-2 text-xs text-zinc-600">
-              Charts show verified measurements. Gaps mark periods without a verified observation.
+              Solid lines show verified measurements. Dashed lines show provisional measurements with incomplete coverage. Gaps indicate missing measurements.
             </p>
           )}
           <HistoricalCharts history={result.data} />

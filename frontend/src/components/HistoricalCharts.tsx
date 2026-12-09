@@ -77,16 +77,18 @@ function HistoryChart({
   const [hover, setHover] = useState<number | null>(null);
   const { series, maximum, hasValues } = useMemo(() => {
     let peak = 0;
-    const series = metrics.map((metric) => {
-      const paths = segments(
-        grid.map((row) => {
-          const value = historyReading(row.sample, metric).verified;
-          if (value !== null) peak = Math.max(peak, value);
-          return value;
-        }),
-      );
-      return { metric, paths };
-    });
+    const series = metrics.flatMap((metric) =>
+      (["verified", "provisional"] as const).map((quality) => {
+        const paths = segments(
+          grid.map((row) => {
+            const value = historyReading(row.sample, metric)[quality];
+            if (value !== null) peak = Math.max(peak, value);
+            return value;
+          }),
+        );
+        return { metric, quality, paths };
+      }),
+    );
     return {
       series,
       maximum: upperBound(peak),
@@ -151,7 +153,7 @@ function HistoryChart({
             className="mt-3 h-auto w-full min-w-[300px]"
             viewBox={`0 0 ${width} ${height}`}
             role="img"
-            aria-label={`${title} in ${scale.unit} over time. Gaps indicate unverified or missing observations. Data table below.`}
+            aria-label={`${title} in ${scale.unit} over time. Solid lines show verified values; dashed lines and hollow points show provisional values. Gaps indicate missing observations. Data table below.`}
             onPointerMove={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               if (!rect.width) return;
@@ -210,12 +212,14 @@ function HistoryChart({
                 {tickFormat.format(grid[index].time)}
               </text>
             ))}
-            {series.map(({ metric, paths }) => (
+            {series.map(({ metric, quality, paths }) => (
               <g
-                key={metric}
+                key={`${metric}-${quality}`}
                 data-metric={metric}
+                data-quality={quality}
                 stroke={historicalMetrics[metric].color}
                 strokeWidth="2"
+                strokeDasharray={quality === "provisional" ? "5 4" : undefined}
               >
                 {paths.map((path) =>
                   path.length === 1 ? (
@@ -224,7 +228,7 @@ function HistoryChart({
                       cy={y(path[0].value)}
                       key={path[0].index}
                       r="2.8"
-                      fill={historicalMetrics[metric].color}
+                      fill={quality === "provisional" ? "white" : historicalMetrics[metric].color}
                     />
                   ) : (
                     <polyline
@@ -252,7 +256,7 @@ function HistoryChart({
         </div>
       ) : (
         <p className="mt-2 text-sm text-zinc-600">
-          No verified observations in this range.
+          No measured observations in this range.
         </p>
       )}
       <figcaption className="mt-2 min-h-5 text-xs text-zinc-600">
@@ -268,14 +272,16 @@ function HistoryChart({
                   {" "}
                   · {metrics.length > 1 && `${historicalMetrics[metric].name} `}
                   {reading.verified === null
-                    ? reading.quality
+                    ? reading.provisional === null
+                      ? reading.quality
+                      : `${formatHistoricalValue(metric, reading.provisional)} (Provisional — ${reading.quality})`
                     : formatHistoricalValue(metric, reading.verified)}
                 </span>
               );
             })}
           </span>
         ) : (
-          hasValues ? "Verified observations · use the arrow keys to inspect points" : null
+          hasValues ? "Solid / filled: verified · Dashed / hollow: provisional · Use arrow keys to inspect points" : null
         )}
       </figcaption>
     </figure>

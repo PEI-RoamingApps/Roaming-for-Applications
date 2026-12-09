@@ -159,7 +159,7 @@ it("opens a zone UUID directly and presents node and workload measurements separ
   expect(ui.element.textContent).toContain("2/2 workloads complete");
   expect(ui.element.textContent).toContain("A control path may serve multiple zones");
   expect(ui.element.textContent).toContain(controlPath);
-  expect(ui.element.textContent).toContain("Select a time range to load verified history.");
+  expect(ui.element.textContent).toContain("Select a time range to load resource history.");
   expect(ui.element.querySelector(".zone-filters select")).toBeNull();
 
   const workloads = ui.element.querySelector('[aria-label="Monitored workloads table"]');
