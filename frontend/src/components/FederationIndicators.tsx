@@ -57,11 +57,11 @@ export function FederationIndicators({
         </p>
       )}
       <MonitoringStatus label="federation inventory" endpoint={endpoint} />
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="metric-summary mt-3">
         {counts.map(([label, count]) => (
-          <div className="rounded-xl border border-zinc-200 bg-white p-4" key={label}>
-            <dt className="text-sm text-zinc-600">{label}</dt>
-            <dd className="mt-1 text-xl font-semibold text-zinc-950">{count ?? "Unavailable"}</dd>
+          <div key={label}>
+            <dt className="metric-title">{label}</dt>
+            <dd className={count === null || count === "Unavailable" ? "metric-value metric-unavailable" : "metric-value"}>{count ?? "Unavailable"}</dd>
           </div>
         ))}
       </dl>

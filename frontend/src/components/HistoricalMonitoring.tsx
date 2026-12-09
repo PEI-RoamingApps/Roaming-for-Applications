@@ -53,11 +53,13 @@ export function HistoricalMonitoring({
   unavailableMessage,
   historyHref,
   full = false,
+  overview = false,
 }: {
   target: HistoryTarget | null;
   unavailableMessage?: string;
   historyHref?: string;
   full?: boolean;
+  overview?: boolean;
 }) {
   const id = useId();
   const [selection, setSelection] = useState<RangeSelection | null>(() =>
@@ -207,7 +209,7 @@ export function HistoricalMonitoring({
       </div>
 
       {editing && range && (
-        <form className="mt-4 rounded-xl border border-zinc-200 bg-white p-4" onSubmit={applyDates}>
+        <form className="mt-4 border-y border-zinc-200 py-4" onSubmit={applyDates}>
           <div className="grid gap-3 sm:grid-cols-2">
             {mode === "usage" ? (
               <>
@@ -282,7 +284,7 @@ export function HistoricalMonitoring({
       {result?.kind === "usage" && (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-700">
-            <span className="rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs font-medium capitalize">
+            <span className="font-medium capitalize">
               {result.data.status}
             </span>
             {result.data.reason === "no_expected_workloads" ||
@@ -302,7 +304,14 @@ export function HistoricalMonitoring({
             </p>
           )}
           <HistoricalCharts history={result.data} />
-          <HistoryStatistics history={result.data} />
+          {overview ? (
+            <details className="section-disclosure mt-3">
+              <summary>View history statistics and coverage</summary>
+              <HistoryStatistics history={result.data} />
+            </details>
+          ) : (
+            <HistoryStatistics history={result.data} />
+          )}
         </>
       )}
       {result?.kind === "comparison" && <HistoryComparisonView comparison={result.data} />}

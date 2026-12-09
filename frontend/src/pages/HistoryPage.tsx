@@ -32,9 +32,9 @@ export function HistoryPage({
 
   return (
     <>
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="page-header">
         <div>
-          <h1 className="text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]">
+          <h1 className="page-title">
             History
           </h1>
           <p className="mt-1 text-sm text-zinc-600">
@@ -54,7 +54,7 @@ export function HistoryPage({
             </button>
           )}
         </div>
-        <label className="grid gap-1 text-xs text-zinc-600">
+        <label className="history-scope grid min-w-0 gap-1 text-sm text-zinc-600">
           Monitoring scope
           <select
             className="rounded border border-zinc-300 bg-white px-3 py-2 text-sm"

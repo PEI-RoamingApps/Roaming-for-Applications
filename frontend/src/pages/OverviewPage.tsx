@@ -71,6 +71,7 @@ export function OverviewPage({
             ambiguous ? "Operator history requires an unambiguous provider scope." : undefined
           }
           historyHref="#/history"
+          overview
         />
       }
     />
@@ -105,82 +106,48 @@ export function OverviewContent({
   const rxBytes = verifiedMetric(current, "network_rx_bytes");
   const txBytes = verifiedMetric(current, "network_tx_bytes");
   const metrics = [
-    {
-      title: "Local zones",
-      value: scope.data && !ambiguous ? scope.data.zones.length : "Unavailable",
-      icon: "zones" as const,
-      note: "Zones in the reported monitoring scope",
-    },
-    {
-      title: "Monitored service instances",
-      value: inventory?.serviceInstances ?? "Unavailable",
-      icon: "server" as const,
-      note: "Distinct service instance IDs in monitored inventory",
-    },
-    {
-      title: "Monitored workloads",
-      value: current?.workloads.length ?? "Unavailable",
-      icon: "apps" as const,
-      note: "Capability workloads in monitored inventory",
-    },
-    {
-      title: "Verified CPU usage",
-      value: formatCpu(cpu),
-      icon: "activity" as const,
-      note: "Aggregate across complete workload coverage",
-    },
-    {
-      title: "Verified memory usage",
-      value: formatBytes(memory),
-      icon: "server" as const,
-      note: "Aggregate across complete workload coverage",
-    },
+    { title: "Local zones", value: scope.data && !ambiguous ? scope.data.zones.length : "Unavailable" },
+    { title: "Monitored service instances", value: inventory?.serviceInstances ?? "Unavailable" },
+    { title: "Monitored workloads", value: current?.workloads.length ?? "Unavailable" },
     {
       title: "Monitored inventory groups",
-      value:
-        inventory && (inventory.groups.length > 0 || !inventory.serviceInstances)
-          ? inventory.groups.length
-          : "Unavailable",
-      icon: "apps" as const,
-      note: inventory
-        ? `${inventory.applications} application registrations · ${inventory.specifications} service specifications`
-        : "Verified applications and service specifications",
+      value: inventory && (inventory.groups.length > 0 || !inventory.serviceInstances)
+        ? inventory.groups.length
+        : "Unavailable",
     },
     {
       title: "Confirmed incoming federated instances",
       value: incoming
         ? federationCount(incoming.incoming.length, incoming.unknown.length === 0)
         : "Unavailable",
-      icon: "zones" as const,
-      note: incoming
-        ? `Local monitoring scope · ${incoming.unknown.length} with unknown origin`
-        : "Deployment origin within local monitoring scope",
+      note: incoming && incoming.unknown.length ? `${incoming.unknown.length} with unknown origin` : undefined,
     },
   ];
 
   return (
     <>
       <header
-        className="flex flex-wrap items-start justify-between gap-4"
+        className="page-header"
         aria-labelledby="page-title"
       >
         <div>
           <h1
             id="page-title"
-            className="text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]"
+            className="page-title"
           >
             Infrastructure Overview
           </h1>
-          <p className="mt-1.5 text-sm text-zinc-600">Current monitoring for the local operator.</p>
-          <p className="mt-3 text-sm text-zinc-700">
+          <p className="mt-2 wrap-anywhere text-sm text-zinc-700">
             Provider{" "}
             <strong>{scope.data?.provider_id ?? usage.data?.dimension_id ?? "Unavailable"}</strong>
             {ambiguous && " · Ambiguous provider scope"}
           </p>
-          <p className="mt-1 text-xs text-zinc-600">
+          <p role="status" className="mt-1 text-sm text-zinc-600">
             Scope {quality(scope)} · Usage{" "}
             {ambiguous || mismatchedProvider ? "Unavailable" : quality(usage)}
             {current && ` · ${current.status} data`}
+            {usage.stale && " · Stale data"}
+            {usage.refreshing && " · Refreshing"}
           </p>
           <p className="mt-1 text-xs text-zinc-600">
             Last successful usage response{" "}
@@ -191,8 +158,6 @@ export function OverviewContent({
             ) : (
               "—"
             )}
-            {usage.stale && " · Stale data"}
-            {usage.refreshing && " · Refreshing"}
           </p>
         </div>
         <button
@@ -216,7 +181,7 @@ export function OverviewContent({
       {(scope.error || usage.error || ambiguous || mismatchedProvider) && (
         <div
           role="status"
-          className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+          className="monitoring-warning mt-5"
         >
           {ambiguous && <p>Operator identity is ambiguous. Aggregate usage is unavailable.</p>}
           {mismatchedProvider && <p>Usage provider differs from the reported monitoring scope.</p>}
@@ -224,64 +189,68 @@ export function OverviewContent({
           {usage.error && <p>Operator usage. {usage.error.message}</p>}
         </div>
       )}
-      <section className="mt-6" aria-labelledby="statistics-title">
-        <h2 id="statistics-title" className="eyebrow-title mb-3">
-          Infrastructure statistics
-        </h2>
-        <div className="metric-layout">
-          <MetricCard metric={metrics[3]} featured />
-          <div className="metric-secondary">
-            {metrics
-              .filter((_, index) => index !== 3)
-              .map((metric) => (
-                <MetricCard key={metric.title} metric={metric} />
-              ))}
+      <section className="overview-section mt-6" aria-labelledby="statistics-title">
+        <h2 id="statistics-title" className="section-title">Infrastructure statistics</h2>
+        <div className="overview-kpis mt-3">
+          <MetricCard metric={metrics[1]} featured />
+          <div className="overview-kpi-support">
+            {metrics.filter((_, index) => index !== 1).map((metric) => (
+              <MetricCard key={metric.title} metric={metric} />
+            ))}
           </div>
         </div>
       </section>
-      <section className="mt-8" aria-labelledby="resources-title">
+      <section className="overview-section mt-8" aria-labelledby="resources-title">
         <h2 id="resources-title" className="section-title">
-          Verified resource usage
+          Resource consumption
         </h2>
         <p className="mt-1 text-sm text-zinc-600">
           Only complete aggregate measurements are shown. Missing values remain unavailable.
         </p>
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <dl className="overview-resources mt-3">
           {[
             ["CPU", formatCpu(cpu), "cpu_millicores"],
             ["Memory", formatBytes(memory), "memory_bytes"],
             ["Ephemeral storage used", formatBytes(ephemeral), "ephemeral_storage_used_bytes"],
-            [
-              "Network receive rate",
-              rx === null ? "Unavailable" : `${formatBytes(rx)}/s`,
-              "network_rx_bytes_per_second",
-            ],
-            [
-              "Network transmit rate",
-              tx === null ? "Unavailable" : `${formatBytes(tx)}/s`,
-              "network_tx_bytes_per_second",
-            ],
-            ["Network bytes received", formatBytes(rxBytes), "network_rx_bytes"],
-            ["Network bytes transmitted", formatBytes(txBytes), "network_tx_bytes"],
           ].map(([label, value, key]) => (
-            <article key={key} className="rounded-xl border border-zinc-200 bg-white p-5">
-              <h3 className="text-sm font-medium text-zinc-600">{label}</h3>
-              <p className="mt-2 text-xl font-semibold text-zinc-950">{value}</p>
-              <p className="mt-2 text-xs text-zinc-600">
-                <Coverage usage={current} metric={key} />
-              </p>
-            </article>
+            <div key={key}>
+              <dt className="metric-title">{label}</dt>
+              <dd className={value === "Unavailable" ? "metric-value metric-unavailable" : "metric-value"}>{value}</dd>
+              <dd className="metric-note"><Coverage usage={current} metric={key} /></dd>
+            </div>
           ))}
-        </div>
+        </dl>
         <p className="mt-3 text-xs text-zinc-600">
           Ephemeral storage is workload temporary storage. Infrastructure capacity and scheduling
           availability are not reported here.
         </p>
       </section>
-      {federation && <FederationIndicators endpoint={federation} overview />}
-      <MonitoredApplications inventory={inventory} />
-      {history}
-      <MonitoredWorkloads workloads={current?.workloads ?? null} />
+      <div className="overview-insights">
+        <div className="overview-history">{history}</div>
+        {federation && <div className="overview-federation"><FederationIndicators endpoint={federation} overview /></div>}
+      </div>
+      <div className="overview-applications"><MonitoredApplications inventory={inventory} /></div>
+      <section className="overview-section mt-8" aria-labelledby="network-title">
+        <h2 id="network-title" className="section-title">Network measurements</h2>
+        <dl className="overview-network mt-3">
+          {[
+            ["Receive rate", rx === null ? "Unavailable" : `${formatBytes(rx)}/s`, "network_rx_bytes_per_second"],
+            ["Transmit rate", tx === null ? "Unavailable" : `${formatBytes(tx)}/s`, "network_tx_bytes_per_second"],
+            ["Bytes received", formatBytes(rxBytes), "network_rx_bytes"],
+            ["Bytes transmitted", formatBytes(txBytes), "network_tx_bytes"],
+          ].map(([label, value, key]) => (
+            <div key={key}>
+              <dt className="metric-title">{label}</dt>
+              <dd className={value === "Unavailable" ? "metric-value metric-unavailable" : "metric-value"}>{value}</dd>
+              <dd className="metric-note"><Coverage usage={current} metric={key} /></dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <details className="overview-workloads mt-8">
+        <summary>Detailed workload measurements</summary>
+        <MonitoredWorkloads workloads={current?.workloads ?? null} />
+      </details>
     </>
   );
 }

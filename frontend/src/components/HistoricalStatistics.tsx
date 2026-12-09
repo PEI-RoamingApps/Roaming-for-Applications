@@ -30,7 +30,7 @@ function Coverage({ stats }: { stats: MetricStatistics | undefined }) {
           historyPercent(stats.coverage_ratio === null ? null : stats.coverage_ratio * 100),
         ],
       ].map(([label, count]) => (
-        <div key={label} className="rounded-md bg-zinc-50 px-3 py-2">
+        <div key={label} className="coverage-stat">
           <dt className="text-xs text-zinc-600">{label}</dt>
           <dd className="font-medium tabular-nums">{count.toLocaleString()}</dd>
         </div>
@@ -103,7 +103,7 @@ export function HistoryStatistics({ history }: { history: HistoricalUsage }) {
         </table>
       </div>
       {provisional.length > 0 && (
-        <details className="mt-4 rounded-lg border border-zinc-200 bg-white p-4">
+        <details className="section-disclosure mt-4">
           <summary className="cursor-pointer text-sm font-medium text-blue-800">
             View provisional statistics
           </summary>
@@ -198,7 +198,7 @@ export function HistoryComparisonView({ comparison }: { comparison: HistoricalCo
           <section
             aria-label={label}
             key={label}
-            className="rounded-xl border border-zinc-200 bg-white p-4"
+            className="comparison-period"
           >
             <h3 className="text-sm font-semibold text-zinc-900">{label}</h3>
             <p className="mt-1 text-xs text-zinc-600">
@@ -264,7 +264,7 @@ export function HistoryComparisonView({ comparison }: { comparison: HistoricalCo
         </table>
       </div>
       {(baseline?.provisional || current?.provisional) && (
-        <details className="mt-4 rounded-lg border border-zinc-200 bg-white p-4">
+        <details className="section-disclosure mt-4">
           <summary className="cursor-pointer text-sm font-medium text-blue-800">
             View provisional period statistics
           </summary>

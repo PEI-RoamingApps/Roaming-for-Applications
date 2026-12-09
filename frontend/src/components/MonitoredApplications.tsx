@@ -13,6 +13,7 @@ const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFrac
 
 export function MonitoredApplications({ inventory }: { inventory: Summary | null }) {
   const [sort, setSort] = useState<InventoryMetric>("cpu_millicores");
+  const [query, setQuery] = useState("");
   const groups =
     inventory &&
     [...inventory.groups].sort(
@@ -21,6 +22,9 @@ export function MonitoredApplications({ inventory }: { inventory: Summary | null
         a.name.localeCompare(b.name) ||
         a.id.localeCompare(b.id),
     );
+  const visible = groups && groups.filter((group) =>
+    `${group.name} ${group.providerId} ${group.id}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
 
   return (
     <section className="mt-8" aria-labelledby="application-inventory-title">
@@ -46,7 +50,16 @@ export function MonitoredApplications({ inventory }: { inventory: Summary | null
         </p>
       ) : (
         <>
-          <div className="workload-filters mt-4 max-w-xs">
+          <div className="overview-application-controls mt-4">
+            <label>
+              Search groups
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Name, provider, or ID"
+              />
+            </label>
             <label>
               Rank groups by
               <select
@@ -64,6 +77,9 @@ export function MonitoredApplications({ inventory }: { inventory: Summary | null
               </select>
             </label>
           </div>
+          {visible?.length === 0 && (
+            <p className="mt-3 text-sm text-zinc-600" role="status">No groups match this search.</p>
+          )}
           <div
             className="table-shell"
             tabIndex={0}
@@ -83,7 +99,7 @@ export function MonitoredApplications({ inventory }: { inventory: Summary | null
                 </tr>
               </thead>
               <tbody>
-                {groups.map((group) => (
+                {visible?.map((group) => (
                   <tr key={JSON.stringify([group.id, group.providerId])}>
                     <th scope="row">
                       <div>{group.name || "Name unavailable"}</div>

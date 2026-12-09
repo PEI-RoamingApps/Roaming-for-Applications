@@ -5,13 +5,12 @@ import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
 import { loadFederationInventory } from './lib/federationMonitoring'
 import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
 import { OverviewPage } from './pages/OverviewPage'
-import { PlaceholderPage } from './pages/PlaceholderPage'
 import { LiveZonesPage } from './pages/LiveZonesPage'
 import { LiveZoneDetailsRoute } from './pages/LiveZoneDetailsPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { FederationPage } from './pages/FederationPage'
 
-const routes: Route[] = ['overview', 'zones', 'federation', 'history', 'settings']
+const routes: Route[] = ['overview', 'zones', 'federation', 'history']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
   ? lazy(() => import('./pages/DemoZonesRoute'))
   : null
@@ -25,7 +24,11 @@ function routeFor(fragment: string): Route {
 function useHashLocation(): string {
   const [fragment, setFragment] = useState(() => window.location.hash.replace(/^#\/?/, '').toLowerCase())
   useEffect(() => {
-    const onChange = () => setFragment(window.location.hash.replace(/^#\/?/, '').toLowerCase())
+    const onChange = () => {
+      setFragment(window.location.hash.replace(/^#\/?/, '').toLowerCase())
+      // Move focus with navigation so keyboard users reach the new page content.
+      document.getElementById('main-content')?.focus()
+    }
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
@@ -49,25 +52,36 @@ export default function App() {
   const [expanded, setExpanded] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
 
   useEffect(() => {
-    // Native <details> already support mouse, touch and keyboard activation.
-    // Close open disclosures when focus moves elsewhere or Escape is pressed.
+    // The profile is a popover. In-page disclosures stay open until the user closes them.
     const closeOutside = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return
-      document.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(details => {
-        if (!details.contains(event.target as Node)) details.open = false
-      })
+      const profile = document.querySelector<HTMLDetailsElement>('.profile-details[open]')
+      if (profile && !profile.contains(event.target)) profile.open = false
+    }
+    const collapseNarrowRail = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.closest('.app-main, .skip-link') &&
+          window.matchMedia('(max-width: 767px)').matches) {
+        setExpanded(false)
+      }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      document.querySelectorAll<HTMLDetailsElement>('details[open]').forEach(details => {
-        details.open = false
-        details.querySelector<HTMLElement>('summary')?.focus()
-      })
+      if (event.key !== 'Escape' || !(event.target instanceof Element)) return
+      const profile = event.target.closest<HTMLDetailsElement>('.profile-details[open]')
+      if (profile) {
+        profile.open = false
+        profile.querySelector<HTMLElement>('summary')?.focus()
+      } else if (event.target.closest('.shell.is-expanded .sidebar') &&
+                 window.matchMedia('(max-width: 767px)').matches) {
+        setExpanded(false)
+        document.querySelector<HTMLButtonElement>('.sidebar-footer button')?.focus()
+      }
     }
     document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('focusin', collapseNarrowRail)
     document.addEventListener('keydown', closeOnEscape)
     return () => {
       document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('focusin', collapseNarrowRail)
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [])
@@ -93,7 +107,7 @@ export default function App() {
             <FederationPage scope={scope} federation={federation} />
           ) : route === 'history' ? (
             <HistoryPage scope={scope} zoneId={historyZoneId} />
-          ) : route === 'zones' ? (
+          ) : (
             DemoZonesRoute ? (
               <Suspense fallback={<p role="status">Loading zone preview…</p>}>
                 <DemoZonesRoute zoneId={zoneId} />
@@ -103,8 +117,6 @@ export default function App() {
             ) : (
               <LiveZonesPage scope={scope} />
             )
-          ) : (
-            <PlaceholderPage route={route} />
           )}
         </div>
       </main>

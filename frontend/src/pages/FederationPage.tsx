@@ -26,7 +26,8 @@ function Table({
 }) {
   return (
     <div className="table-shell mt-3" role="region" aria-label={title} tabIndex={0}>
-      <table className="data-table">
+      <table className="data-table federation-table">
+        <caption className="sr-only">{title}</caption>
         <thead>
           <tr>
             {headings.map((label) => (
@@ -69,9 +70,9 @@ export function FederationPage({
 
   return (
     <>
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="page-header">
         <div>
-          <h1 className="text-[2rem] font-medium tracking-tight text-zinc-950">
+          <h1 className="page-title">
             Federation Monitoring
           </h1>
           <p className="mt-1.5 text-sm text-zinc-600">
@@ -118,9 +119,9 @@ export function FederationPage({
               <tr key={partner.id}>
                 <th scope="row">
                   {partner.name || "Name unavailable"}
-                  <details className="text-xs text-zinc-600">
+                  <details className="identifier-disclosure">
                     <summary>Partner ID</summary>
-                    {partner.id}
+                    <code>{partner.id}</code>
                   </details>
                 </th>
                 <td>{partner.mcc_mnc}</td>
@@ -157,7 +158,7 @@ export function FederationPage({
               <tr key={id}>
                 <th scope="row">
                   {record?.service_instance_ref || "Reference unavailable"}
-                  <details className="text-xs text-zinc-600">
+                  <details className="identifier-disclosure">
                     <summary>Instance and specification IDs</summary>
                     <div>{id}</div>
                     <div>{record?.service_specification_id}</div>
@@ -261,8 +262,9 @@ export function FederationPage({
               return (
                 <tr key={row.service_instance_id}>
                   <th scope="row">
-                    <details className="text-xs text-zinc-600">
-                      <summary>{row.service_instance_id}</summary>
+                    <details className="identifier-disclosure">
+                      <summary>Instance identifiers</summary>
+                      <div>Instance {row.service_instance_id}</div>
                       <div>Specification {row.service_specification_id}</div>
                       <div>Provider {row.app_provider_id}</div>
                       <div>Zone {row.zone_id}</div>
@@ -271,7 +273,15 @@ export function FederationPage({
                   <td>
                     {partner
                       ? partner.name || partner.mcc_mnc
-                      : `Unresolved partner ${row.partner_op_id}`}
+                      : (
+                        <>
+                          Unresolved partner
+                          <details className="identifier-disclosure">
+                            <summary>Partner ID</summary>
+                            <code>{row.partner_op_id}</code>
+                          </details>
+                        </>
+                      )}
                   </td>
                   <td className="capitalize">{row.state}</td>
                   <td>

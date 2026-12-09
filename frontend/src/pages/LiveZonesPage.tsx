@@ -21,13 +21,13 @@ export function LiveZonesPage({ scope }: { scope: MonitoringEndpoint<MonitoringS
   return (
     <>
       <header
-        className="flex flex-wrap items-start justify-between gap-4"
+        className="page-header"
         aria-labelledby="zones-title"
       >
         <div>
           <h1
             id="zones-title"
-            className="text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]"
+            className="page-title"
           >
             Availability Zones
           </h1>
@@ -92,40 +92,43 @@ export function LiveZonesPage({ scope }: { scope: MonitoringEndpoint<MonitoringS
                   Reset filters
                 </button>
               </div>
-              <p className="mt-3 text-sm text-zinc-600" role="status">
-                {visible?.length ?? 0} of {zones.length} zones
-              </p>
+              {(search || lifecycle) && (
+                <p className="mt-3 text-sm text-zinc-600" role="status">
+                  {visible?.length ?? 0} of {zones.length} zones
+                </p>
+              )}
               {visible?.length === 0 ? (
                 <p className="empty-table">No Availability Zones match these filters.</p>
               ) : (
-                <div className="zone-grid mt-3">
+                <div className="zone-grid live-zone-list mt-3">
                   {visible?.map((zone) => (
                     <article
-                      className="zone-card"
+                      className="zone-card live-zone-row"
                       key={zone.id}
                       aria-labelledby={`zone-${zone.id}`}
                     >
-                      <h3
-                        id={`zone-${zone.id}`}
-                        className="text-lg font-medium tracking-tight text-zinc-950"
-                      >
-                        {zone.name}
-                      </h3>
-                      <p className="mt-1 text-sm text-zinc-600">Lifecycle {zone.state}</p>
-                      <p className="mt-1 break-all font-mono text-xs text-zinc-600">{zone.id}</p>
-                      <div className="mt-4 border-t border-zinc-100 pt-4">
-                        <h4 className="mb-1 text-xs font-medium text-zinc-600">
-                          Associated domains
-                        </h4>
+                      <div>
+                        <h3 id={`zone-${zone.id}`}>
+                          <a
+                            href={`#/zones/${zone.id}`}
+                            className="zone-name-link"
+                            aria-label={`View details for ${zone.name}`}
+                          >
+                            {zone.name}
+                          </a>
+                        </h3>
+                        <details className="identifier-disclosure">
+                          <summary>Zone ID</summary>
+                          <code>{zone.id}</code>
+                        </details>
+                      </div>
+                      <p className="text-sm text-zinc-600">
+                        Lifecycle <span className="font-medium capitalize text-zinc-900">{zone.state}</span>
+                      </p>
+                      <div>
+                        <h4 className="mb-1 text-xs font-medium text-zinc-600">Associated domains</h4>
                         <ZoneDomains domains={zone.domains} />
                       </div>
-                      <a
-                        href={`#/zones/${zone.id}`}
-                        className="zone-details-link"
-                        aria-label={`View details for ${zone.name}`}
-                      >
-                        View details <span aria-hidden="true">→</span>
-                      </a>
                     </article>
                   ))}
                 </div>

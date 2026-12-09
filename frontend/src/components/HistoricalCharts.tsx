@@ -122,7 +122,7 @@ function HistoryChart({
 
   return (
     <figure
-      className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 sm:p-5"
+      className={hasValues ? "history-chart" : "history-chart history-chart-empty"}
       aria-labelledby={id}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -162,6 +162,15 @@ function HistoryChart({
               );
             }}
             onPointerLeave={() => setHover(null)}
+            onFocus={() => setHover(0)}
+            onBlur={() => setHover(null)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                setHover((value) => Math.max(0, Math.min(grid.length - 1, (value ?? 0) + (event.key === "ArrowRight" ? 1 : -1))));
+              }
+            }}
+            tabIndex={0}
           >
             {[1, 0.75, 0.5, 0.25, 0].map((ratio) => (
               <g key={ratio}>
@@ -242,7 +251,7 @@ function HistoryChart({
           </svg>
         </div>
       ) : (
-        <p className="grid min-h-32 place-items-center text-center text-sm text-zinc-600">
+        <p className="mt-2 text-sm text-zinc-600">
           No verified observations in this range.
         </p>
       )}
@@ -266,7 +275,7 @@ function HistoryChart({
             })}
           </span>
         ) : (
-          "Verified observations"
+          hasValues ? "Verified observations · use the arrow keys to inspect points" : null
         )}
       </figcaption>
     </figure>
@@ -279,7 +288,7 @@ function HistoryDataTable({ grid }: { grid: Grid }) {
   const pages = Math.ceil(grid.length / pageSize);
   const current = Math.min(page, pages - 1);
   return (
-    <details className="mt-4 rounded-lg border border-zinc-200 bg-white p-4">
+    <details className="section-disclosure mt-4">
       <summary className="cursor-pointer text-sm font-medium text-blue-800">
         View underlying history data
       </summary>
@@ -326,7 +335,7 @@ function HistoryDataTable({ grid }: { grid: Grid }) {
         aria-label="Historical observations table"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="data-table observation-table">
           <caption className="sr-only">
             {historicalMetrics[metric].name} observations and coverage in UTC
           </caption>
@@ -386,7 +395,7 @@ export function HistoricalCharts({ history }: { history: HistoricalUsage }) {
   if (!grid.length) return null;
   return (
     <>
-      <div className="mt-4 grid gap-3 lg:grid-cols-2">
+      <div className="history-chart-grid mt-4">
         {charts.map((chart) => (
           <HistoryChart key={chart.title} {...chart} grid={grid} />
         ))}

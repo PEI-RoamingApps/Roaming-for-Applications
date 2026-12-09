@@ -96,12 +96,17 @@ function LiveZoneDetailsPage({
         </a>
         <h1
           id="zone-detail-title"
-          className="mt-2 text-[2rem] font-medium leading-tight tracking-[-0.045em] text-zinc-950 sm:text-[2.5rem]"
+          className="page-title mt-2"
         >
           {zone.name}
         </h1>
-        <p className="mt-1 break-all font-mono text-xs text-zinc-600">{zone.id}</p>
-        <p className="mt-1 text-sm text-zinc-600">Lifecycle {zone.state}</p>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-sm">
+          <p className="text-zinc-600">Lifecycle <span className="font-medium capitalize">{zone.state}</span></p>
+          <details className="identifier-disclosure">
+            <summary>Zone ID</summary>
+            <code>{zone.id}</code>
+          </details>
+        </div>
         {(scope.stale || scope.error) && <MonitoringStatus label="zone scope" endpoint={scope} />}
       </header>
 
@@ -136,46 +141,42 @@ function LiveZoneDetailsPage({
             Refresh zone
           </button>
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="metric-summary zone-summary mt-3">
           <MetricCard
             metric={{
               title: "Monitored service instances",
               value: serviceInstanceCount(usage)?.toLocaleString() ?? "Unavailable",
-              icon: "server",
-              note: "Distinct service instance identifiers",
             }}
           />
           <MetricCard
             metric={{
               title: "Monitored workloads",
               value: usage?.workloads.length.toLocaleString() ?? "Unavailable",
-              icon: "apps",
-              note: "Capability workloads in the inventory",
             }}
           />
         </div>
-        <div className="resource-monitor-grid">
+        <dl className="reading-grid mt-3">
           {workloadMetrics.map(([label, key]) => {
             const value = verifiedMetric(usage, key);
             const coverage = usage?.coverage[key];
             const rate = key.endsWith("_per_second");
             const reading = key === "cpu_millicores" ? formatCpu(value) : formatBytes(value);
             return (
-              <article className="resource-monitor-card" key={key}>
-                <h3 className="text-sm font-medium text-zinc-700">{label}</h3>
-                <p className="mt-2 text-xl font-medium">
+              <div key={key}>
+                <dt className="metric-title">{label}</dt>
+                <dd className={value === null ? "metric-value metric-unavailable" : "metric-value"}>
                   {reading}
                   {rate && value !== null && "/s"}
-                </p>
-                <p className="mt-1 text-xs text-zinc-600">
+                </dd>
+                <dd className="metric-note">
                   {coverage
                     ? `${coverage.complete_workloads}/${coverage.expected_workloads} workloads complete · ${coverage.measured_workloads} measured`
                     : "Coverage unavailable"}
-                </p>
-              </article>
+                </dd>
+              </div>
             );
           })}
-        </div>
+        </dl>
       </section>
 
       <ZoneNodeMonitoring zoneId={zone.id} />
