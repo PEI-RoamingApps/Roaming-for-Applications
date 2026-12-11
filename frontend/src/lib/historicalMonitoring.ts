@@ -33,7 +33,7 @@ export async function loadHistory(
 export const historicalMetrics = {
   cpu_millicores: { name: "CPU usage", color: "#315be8" },
   memory_bytes: { name: "Memory usage", color: "#7769b4" },
-  ephemeral_storage_used_bytes: { name: "Ephemeral storage used", color: "#057d66" },
+  ephemeral_storage_used_bytes: { name: "Temporary storage", color: "#057d66" },
   network_rx_bytes_per_second: { name: "Receive rate", color: "#087daf" },
   network_tx_bytes_per_second: { name: "Transmit rate", color: "#a44a17" },
 } as const;

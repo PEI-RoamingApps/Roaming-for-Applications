@@ -12,10 +12,10 @@ import {
 import {
   resourceReading,
   summarizeApplicationInventory,
-  type ResourceReading,
   type SampleMetric,
 } from "../lib/applicationInventory";
 import { DataStatus } from "../components/DataStatus";
+import { ResourceValue } from "../components/ResourceValue";
 import { federationCount, summarizeIncomingFederation } from "../lib/federationMonitoring";
 import {
   formatBytes,
@@ -28,45 +28,6 @@ import type {
   FederationMonitoringInventory,
   MonitoringScope,
 } from "../types/monitoringApi";
-
-function ResourceValue({
-  reading,
-  format,
-}: {
-  reading: ResourceReading;
-  format: (value: number | null) => string;
-}) {
-  if (reading.kind === "unavailable")
-    return (
-      <>
-        <dd className="metric-value metric-unavailable">Unavailable</dd>
-        <dd className="metric-note">
-          {reading.expected
-            ? `No measurements for ${reading.expected.toLocaleString()} ${
-                reading.expected === 1 ? "workload" : "workloads"
-              }`
-            : "No workloads reported"}
-        </dd>
-      </>
-    );
-  if (reading.kind === "partial")
-    return (
-      <>
-        <dd className="metric-value">
-          <span className="sr-only">At least </span>
-          <span aria-hidden="true">≥ </span>
-          {format(reading.value)}
-        </dd>
-        <dd className="metric-note">
-          <span className="data-status data-status-warning">
-            <span aria-hidden="true">◐</span> Partial data
-          </span>{" "}
-          · based on {reading.measured} of {reading.expected} workloads
-        </dd>
-      </>
-    );
-  return <dd className="metric-value">{format(reading.value)}</dd>;
-}
 
 type Endpoint<T> = MonitoringSnapshot<T> & { refresh: () => void; checking: boolean };
 

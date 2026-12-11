@@ -594,6 +594,13 @@
     font-size: .8125rem;
   }
 
+  .cell-disclosure > summary {
+    cursor: pointer;
+    min-height: 24px;
+    color: #244ac9;
+    font-size: .75rem;
+  }
+
   .metric-note .data-status { margin-top: 0; font-size: inherit; }
   .data-status-label { font-weight: 550; }
   .data-status-time { color: #52525b; font-weight: 400; }

@@ -10,19 +10,20 @@ import {
   formatCpu,
   loadZoneUsage,
   serviceInstanceCount,
-  verifiedMetric,
 } from "../lib/liveMonitoring";
+import { resourceReading } from "../lib/applicationInventory";
+import { ResourceValue } from "../components/ResourceValue";
 import { isMonitoringUuid } from "../lib/monitoringValidation";
 import type { MonitoringScope, MonitoringZone } from "../types/monitoringApi";
 
 const workloadMetrics = [
-  ["CPU usage", "cpu_millicores"],
-  ["Memory usage", "memory_bytes"],
-  ["Ephemeral storage used", "ephemeral_storage_used_bytes"],
-  ["Network bytes received", "network_rx_bytes"],
-  ["Network bytes transmitted", "network_tx_bytes"],
-  ["Network receive rate", "network_rx_bytes_per_second"],
-  ["Network transmit rate", "network_tx_bytes_per_second"],
+  ["CPU", "cpu_millicores"],
+  ["Memory", "memory_bytes"],
+  ["Temporary storage", "ephemeral_storage_used_bytes"],
+  ["Receive rate", "network_rx_bytes_per_second"],
+  ["Transmit rate", "network_tx_bytes_per_second"],
+  ["Received", "network_rx_bytes"],
+  ["Transmitted", "network_tx_bytes"],
 ] as const;
 
 export function LiveZoneDetailsRoute({
@@ -64,11 +65,12 @@ export function LiveZoneDetailsRoute({
           <MonitoringStatus label="zone scope" endpoint={scope} />
           <button
             type="button"
-            className="primary-button mt-4"
+            className="secondary-button mt-4"
+            aria-label="Refresh zones"
             disabled={scope.checking || scope.loading || scope.refreshing}
             onClick={scope.refresh}
           >
-            Refresh zones
+            Refresh
           </button>
         </>
       )}
@@ -101,7 +103,7 @@ function LiveZoneDetailsPage({
           {zone.name}
         </h1>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-sm">
-          <p className="text-zinc-600">Lifecycle <span className="font-medium capitalize">{zone.state}</span></p>
+          <p className="text-zinc-600">Status <span className="font-medium capitalize">{zone.state}</span></p>
           <details className="identifier-disclosure">
             <summary>Zone ID</summary>
             <code>{zone.id}</code>
@@ -120,59 +122,52 @@ function LiveZoneDetailsPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="zone-usage-title" className="section-title">
-              Zone workload consumption
+              Resource usage
             </h2>
-            <MonitoringStatus label="zone workload usage" endpoint={endpoint} />
-            {usage && (
-              <p className="mt-1 text-sm text-zinc-600">
-                <span className="capitalize">{usage.status}</span> workload measurements
-              </p>
-            )}
+            <MonitoringStatus
+              label="zone resource usage"
+              endpoint={endpoint}
+              usageStatus={usage?.status}
+            />
           </div>
           <button
             type="button"
-            className="text-button"
+            className="secondary-button"
+            aria-label="Refresh zone"
             disabled={endpoint.checking || (endpoint.refreshing && scope.refreshing)}
             onClick={() => {
               scope.refresh();
               endpoint.refresh();
             }}
           >
-            Refresh zone
+            Refresh
           </button>
         </div>
         <div className="metric-summary zone-summary mt-3">
           <MetricCard
             metric={{
-              title: "Monitored service instances",
+              title: "Instances",
               value: serviceInstanceCount(usage)?.toLocaleString() ?? "Unavailable",
             }}
           />
           <MetricCard
             metric={{
-              title: "Monitored workloads",
+              title: "Workloads",
               value: usage?.workloads.length.toLocaleString() ?? "Unavailable",
             }}
           />
         </div>
         <dl className="reading-grid mt-3">
           {workloadMetrics.map(([label, key]) => {
-            const value = verifiedMetric(usage, key);
-            const coverage = usage?.coverage[key];
-            const rate = key.endsWith("_per_second");
-            const reading = key === "cpu_millicores" ? formatCpu(value) : formatBytes(value);
+            const format = key === "cpu_millicores"
+              ? formatCpu
+              : key.endsWith("_per_second")
+                ? (value: number | null) => (value === null ? "Unavailable" : `${formatBytes(value)}/s`)
+                : formatBytes;
             return (
               <div key={key}>
                 <dt className="metric-title">{label}</dt>
-                <dd className={value === null ? "metric-value metric-unavailable" : "metric-value"}>
-                  {reading}
-                  {rate && value !== null && "/s"}
-                </dd>
-                <dd className="metric-note">
-                  {coverage
-                    ? `${coverage.complete_workloads}/${coverage.expected_workloads} workloads complete · ${coverage.measured_workloads} measured`
-                    : "Coverage unavailable"}
-                </dd>
+                <ResourceValue reading={resourceReading(usage, key)} format={format} />
               </div>
             );
           })}

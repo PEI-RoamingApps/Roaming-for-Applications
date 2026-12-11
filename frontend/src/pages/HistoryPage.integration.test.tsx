@@ -197,7 +197,7 @@ it("does not refetch fixed history on polling or visibility and manually refresh
   visibility.mockReturnValue("visible");
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(ui.calls(path)).toHaveLength(1);
-  expect(ui.element.textContent).not.toContain("Stale data");
+  expect(ui.element.textContent).not.toContain("Stale · Updated");
   await click(ui.element, "Refresh history");
   expect(ui.calls(path)).toHaveLength(2);
   expect(ui.calls(path)[1][0]).toBe(initialUrl);
@@ -338,7 +338,7 @@ it("retains the same range on a transient failure, clears it on a conflict, and 
     (url) => Response.json(emptyHistory(range(url))),
   );
   await click(ui.element, "Refresh history");
-  expect(ui.element.textContent).toContain("Stale data");
+  expect(ui.element.textContent).toContain("Stale · Updated");
   expect(ui.element.textContent).toContain("0.0045 vCPU");
   await click(ui.element, "Refresh history");
   expect(ui.element.textContent).toContain("The local operator identity is ambiguous.");

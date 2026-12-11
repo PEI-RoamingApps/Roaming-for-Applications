@@ -94,7 +94,7 @@ export function nodeAllocationEstimate(node: NodeUsage, resource: "cpu" | "memor
 const defaultPressureThresholds = { elevated: 80, high: 90 };
 const configuredElevated = Number(import.meta.env.VITE_MONITORING_PRESSURE_ELEVATED);
 const configuredHigh = Number(import.meta.env.VITE_MONITORING_PRESSURE_HIGH);
-const pressureThresholds =
+export const pressureThresholds =
   configuredElevated > 0 && configuredHigh > configuredElevated && configuredHigh <= 100
     ? { elevated: configuredElevated, high: configuredHigh }
     : defaultPressureThresholds;

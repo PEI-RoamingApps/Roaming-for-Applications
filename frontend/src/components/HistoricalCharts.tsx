@@ -13,7 +13,7 @@ import type { HistoricalUsage } from "../types/monitoringApi";
 const charts: { title: string; metrics: HistoricalMetric[] }[] = [
   { title: "CPU usage", metrics: ["cpu_millicores"] },
   { title: "Memory usage", metrics: ["memory_bytes"] },
-  { title: "Ephemeral storage used", metrics: ["ephemeral_storage_used_bytes"] },
+  { title: "Temporary storage", metrics: ["ephemeral_storage_used_bytes"] },
   {
     title: "Network rates",
     metrics: ["network_rx_bytes_per_second", "network_tx_bytes_per_second"],

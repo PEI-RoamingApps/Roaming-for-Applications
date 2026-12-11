@@ -100,7 +100,7 @@ it("renders, searches and filters the shared scope without per-zone requests", a
   await ui.start();
   expect(ui.element.textContent).toContain("Loading zone scope");
   await act(async () => scopeRequest.resolve(Response.json(zoneScope)));
-  expect(ui.element.textContent).toContain("Total local zones 2");
+  expect(ui.element.textContent).toContain("2 zones");
   expect(ui.element.textContent).toContain("Compute South · compute · active");
   expect(ui.element.textContent).toContain("No associated domains");
   expect(ui.element.querySelectorAll(".zone-grid .zone-card")).toHaveLength(2);
@@ -115,10 +115,10 @@ it("renders, searches and filters the shared scope without per-zone requests", a
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
   expect(ui.element.textContent).toContain("South Cluster");
   expect(ui.element.textContent).not.toContain("North Cluster");
-  await select(ui.element, "Lifecycle state", "maintenance");
+  await select(ui.element, "Status", "maintenance");
   expect(ui.element.textContent).toContain("No Availability Zones match these filters");
   await click(ui.element, "Reset filters");
-  await select(ui.element, "Lifecycle state", "maintenance");
+  await select(ui.element, "Status", "maintenance");
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
   expect(ui.element.textContent).toContain("North Cluster");
   expect(ui.calls().map(([url]) => url)).toEqual([sessionPath, scopePath]);
@@ -144,10 +144,10 @@ it("shows stale scope, retryable failures and an empty scope", async () => {
   await click(ui.element, "Refresh zones");
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
   await click(ui.element, "Refresh zones");
-  expect(ui.element.textContent).toContain("Stale data");
+  expect(ui.element.textContent).toContain("Stale · Updated");
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
   await click(ui.element, "Refresh zones");
-  expect(ui.element.textContent).toContain("Total local zones 0");
+  expect(ui.element.textContent).toContain("0 zones");
   expect(ui.element.textContent).toContain("No local Availability Zones were reported");
 });
 
@@ -156,8 +156,9 @@ it("opens a zone UUID directly and presents node and workload measurements separ
   await ui.start();
   expect(ui.element.querySelector("h1")?.textContent).toBe("South Cluster");
   expect(ui.element.textContent).toContain("0.00000005 vCPU");
-  expect(ui.element.textContent).toContain("2/2 workloads complete");
-  expect(ui.element.textContent).toContain("A control path may serve multiple zones");
+  // Complete coverage is not repeated under each value (docs/ui-principles.md §5.2).
+  expect(ui.element.textContent).not.toContain("2/2 workloads complete");
+  expect(ui.element.textContent).toContain("A cluster can serve several zones");
   expect(ui.element.textContent).toContain(controlPath);
   expect(ui.element.textContent).toContain("Select a time range to load resource history.");
   expect(ui.element.querySelector(".zone-filters select")).toBeNull();
@@ -178,13 +179,13 @@ it("opens a zone UUID directly and presents node and workload measurements separ
 
   const columns = nodeTable?.querySelectorAll("tbody td");
   expect(columns?.[0].textContent).toContain("partial");
-  expect(columns?.[1].textContent).toContain("Usage0 vCPU");
+  expect(columns?.[1].textContent).toContain("Used0 vCPU");
   expect(columns?.[1].textContent).toContain("Capacity4 vCPU");
   expect(columns?.[1].textContent).toContain("Allocatable3.8 vCPU");
-  expect(columns?.[1].textContent).toContain("Usage / node capacity0%");
-  expect(columns?.[2].textContent).toContain("Usage4 KiB");
+  expect(columns?.[1].textContent).toContain("Used / capacity0%");
+  expect(columns?.[2].textContent).toContain("Used4 KiB");
   expect(columns?.[2].textContent).toContain("CapacityUnavailable");
-  expect(columns?.[2].textContent).toContain("Usage / node capacityUnavailable");
+  expect(columns?.[2].textContent).toContain("Used / capacityUnavailable");
   expect(columns?.[3].textContent).toContain("Mountpoint/var/lib");
   expect(columns?.[3].textContent).toContain("Capacity16 KiB");
   expect(columns?.[3].textContent).toContain("Used8 KiB");
@@ -275,11 +276,11 @@ it("requires explicit selection for multiple paths, cancels switching requests, 
   selected.nodes = [{ ...worker, name: "edge-worker", cpu_millicores: 5000 }];
   ui.queue(nodesPath(localZone, secondPath), Response.json(selected), Response.json(selected));
   await ui.start();
-  expect(ui.element.textContent).toContain("Select a control path to view its nodes");
+  expect(ui.element.textContent).toContain("Choose a cluster to view its nodes");
   expect(ui.element.querySelector('[aria-label="Infrastructure nodes table"]')).toBeNull();
   expect(ui.calls().filter(([url]) => String(url).includes("node-resource-usage"))).toHaveLength(1);
-  await select(ui.element, "Control path", controlPath);
-  await select(ui.element, "Control path", secondPath);
+  await select(ui.element, "Cluster", controlPath);
+  await select(ui.element, "Cluster", secondPath);
   expect(ui.calls(nodesPath(localZone, controlPath))[0][1]?.signal?.aborted).toBe(true);
   await act(async () => pending.resolve(Response.json(nodeUsage(localZone, controlPath, refs))));
   expect(ui.element.textContent).toContain("edge-worker");
@@ -291,13 +292,13 @@ it("requires explicit selection for multiple paths, cancels switching requests, 
 });
 
 it.each([
-  ["no_active_compute_path", "This zone has no active compute control path."],
+  ["no_active_compute_path", "This zone has no active cluster."],
   [
     "adapter_does_not_support_node_metrics",
-    "The selected adapter does not report node measurements.",
+    "This cluster does not report node measurements.",
   ],
-  ["collection_failed", "Node measurement collection failed."],
-  ["no_nodes_reported", "The selected control path returned no nodes."],
+  ["collection_failed", "Node measurements could not be collected. Refresh to try again."],
+  ["no_nodes_reported", "The selected cluster reported no nodes."],
 ])("renders node collection state %s", async (reason, message) => {
   const ui = prepare(`zones/${localZone}`);
   ui.queue(
@@ -340,8 +341,8 @@ it("keeps reported capacity visible when node usage collection is unavailable", 
   expect(ui.element.textContent).toContain("No usable node usage measurements were reported");
   const columns = ui.element.querySelectorAll('[aria-label="Infrastructure nodes table"] tbody td');
   expect(columns[1].textContent).toContain("Capacity4 vCPU");
-  expect(columns[1].textContent).toContain("UsageUnavailable");
-  expect(columns[1].textContent).toContain("Usage / node capacityUnavailable");
+  expect(columns[1].textContent).toContain("UsedUnavailable");
+  expect(columns[1].textContent).toContain("Used / capacityUnavailable");
   expect(columns[2].textContent).toContain("Capacity4 KiB");
 });
 
@@ -352,14 +353,14 @@ it("renders pod-spec demand and pressure independently from node use and Kuberne
   const columns = ui.element.querySelectorAll('[aria-label="Infrastructure nodes table"] tbody td');
   expect(columns[0].textContent).toContain("Kubernetes conditionsDisk pressure False");
   expect(columns[0].textContent).toContain("Pod API snapshot");
-  expect(columns[1].textContent).toContain("Usage3.2 vCPU");
+  expect(columns[1].textContent).toContain("Used3.2 vCPU");
   expect(columns[1].textContent).toContain("Elevated utilization");
-  expect(columns[1].textContent).toContain("Pod-spec requests4 vCPU");
+  expect(columns[1].textContent).toContain("Reserved (Pod requests)4 vCPU");
   expect(columns[1].textContent).toContain(
-    "Estimated unrequested allocatable−0.2 vCPU · Overcommitted",
+    "Available to reserve (estimate)−0.2 vCPU · Overcommitted",
   );
   expect(columns[1].textContent).toContain("1/3 containers with a finite limit");
-  expect(columns[2].textContent).toContain("Pod-spec requestsUnavailable");
+  expect(columns[2].textContent).toContain("Reserved (Pod requests)Unavailable");
   expect(columns[2].textContent).toContain("1/2 scheduled pods accounted for · 1 unsupported");
   expect(columns[2].textContent).toContain("Utilization unknown");
   expect(columns[3].textContent).toContain("High utilization");
@@ -374,9 +375,9 @@ it("recovers path discovery when a selected path is no longer available", async 
   );
   ui.queue(nodesPath(localZone, secondPath), new Response(null, { status: 404 }));
   await ui.start();
-  await select(ui.element, "Control path", secondPath);
+  await select(ui.element, "Cluster", secondPath);
   expect(ui.element.textContent).toContain("The requested monitoring resource was not found.");
-  await click(ui.element, "Reload control paths");
+  await click(ui.element, "Reload clusters");
   expect(ui.calls(nodesPath())).toHaveLength(2);
   expect(ui.element.textContent).toContain("south-worker");
 });
@@ -387,7 +388,7 @@ it("retains a stale node result after 503 and rejects mismatched workload and no
   ui.queue(nodesPath(), new Response(null, { status: 503 }), Response.json(nodeUsage(secondZone)));
   ui.queue(usagePath(), Response.json(zoneUsage(secondZone)));
   await click(ui.element, "Refresh nodes");
-  expect(ui.element.textContent).toContain("Stale data");
+  expect(ui.element.textContent).toContain("Stale · Updated");
   expect(ui.element.textContent).toContain("south-worker");
   await click(ui.element, "Refresh zone");
   expect(ui.element.textContent).toContain("Monitoring returned data in an unexpected format.");

@@ -7,7 +7,7 @@ const cpuRelativeTolerance = 1e-12;
 export const inventoryMetrics = {
   cpu_millicores: "CPU",
   memory_bytes: "Memory",
-  ephemeral_storage_used_bytes: "Ephemeral storage",
+  ephemeral_storage_used_bytes: "Temporary storage",
 } as const;
 
 export type InventoryMetric = keyof typeof inventoryMetrics;

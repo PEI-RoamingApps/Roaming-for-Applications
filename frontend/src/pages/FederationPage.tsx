@@ -246,7 +246,7 @@ export function FederationPage({
           Outgoing instances
         </h2>
         <p className="mt-1 text-sm text-zinc-600">
-          Lifecycle is recorded by Federation Manager. Remote resource measurements are unavailable.
+          Status is recorded by the federation registry. Remote resource measurements are unavailable.
         </p>
         {!inventory ? (
           <p className="mt-2 text-sm">Outgoing inventory unavailable.</p>
@@ -259,7 +259,7 @@ export function FederationPage({
         ) : (
           <Table
             title="Outgoing instances"
-            headings={["Service instance", "Partner", "Lifecycle", "Created", "Updated"]}
+            headings={["Instance", "Partner", "Status", "Created", "Updated"]}
           >
             {inventory.outgoing.map((row) => {
               const partner = partners.get(row.partner_op_id.toLowerCase());
