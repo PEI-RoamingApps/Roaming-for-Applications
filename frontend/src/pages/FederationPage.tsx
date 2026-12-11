@@ -19,14 +19,17 @@ function Table({
   title,
   headings,
   children,
+  numeric = false,
 }: {
   title: string;
   headings: string[];
   children: ReactNode;
+  /** Right-aligns every column after the first (docs/ui-principles.md §4.3). */
+  numeric?: boolean;
 }) {
   return (
     <div className="table-shell mt-3" role="region" aria-label={title} tabIndex={0}>
-      <table className="data-table federation-table">
+      <table className={`data-table federation-table${numeric ? " numeric-columns" : ""}`}>
         <caption className="sr-only">{title}</caption>
         <thead>
           <tr>
@@ -210,6 +213,7 @@ export function FederationPage({
         ) : (
           <Table
             title="Local usage by incoming partner"
+            numeric
             headings={[
               "Partner",
               "Monitored instances",

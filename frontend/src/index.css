@@ -455,8 +455,15 @@
     font-weight: 600;
   }
 
-  .data-table .numeric-cell {
+  /* Numbers align to the right so digits line up (docs/ui-principles.md §4.3). */
+  .data-table .numeric-cell,
+  .data-table.numeric-columns td,
+  .data-table.numeric-columns thead th:not(:first-child) {
     text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .data-table .numeric-cell {
     white-space: nowrap;
   }
 

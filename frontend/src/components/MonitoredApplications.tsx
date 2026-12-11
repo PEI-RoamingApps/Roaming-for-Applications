@@ -86,7 +86,7 @@ export function MonitoredApplications({ inventory }: { inventory: Summary | null
             role="region"
             aria-label="Application resource usage table"
           >
-            <table className="data-table">
+            <table className="data-table numeric-columns">
               <thead>
                 <tr>
                   <th scope="col">Group</th>

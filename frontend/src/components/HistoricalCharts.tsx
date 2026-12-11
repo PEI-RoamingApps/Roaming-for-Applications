@@ -372,8 +372,8 @@ function HistoryDataTable({ grid }: { grid: Grid }) {
                     <time dateTime={iso}>{historyTime(time)}</time>
                   </th>
                   <td>{reading.quality}</td>
-                  <td>{formatHistoricalValue(metric, reading.verified)}</td>
-                  <td>{formatHistoricalValue(metric, reading.provisional)}</td>
+                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.verified)}</td>
+                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.provisional)}</td>
                   <td>
                     {coverage
                       ? `${coverage.complete_workloads}/${coverage.expected_workloads} complete · ${coverage.measured_workloads} measured`

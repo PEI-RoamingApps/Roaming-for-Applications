@@ -53,7 +53,7 @@ export function HistoryStatistics({ history }: { history: HistoricalUsage }) {
         aria-label="Verified historical statistics table"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="data-table numeric-columns">
           <caption className="sr-only">Backend statistics from complete observations</caption>
           <thead>
             <tr>
@@ -116,7 +116,7 @@ export function HistoryStatistics({ history }: { history: HistoricalUsage }) {
             aria-label="Provisional historical statistics table"
             tabIndex={0}
           >
-            <table className="data-table compact-table">
+            <table className="data-table compact-table numeric-columns">
               <caption className="sr-only">Backend statistics from incomplete observations</caption>
               <thead>
                 <tr>
@@ -231,7 +231,7 @@ export function HistoryComparisonView({ comparison }: { comparison: HistoricalCo
         aria-label="Verified period differences table"
         tabIndex={0}
       >
-        <table className="data-table compact-table">
+        <table className="data-table compact-table numeric-columns">
           <caption className="sr-only">
             Verified period comparison for {historicalMetrics[metric].name}
           </caption>
@@ -274,7 +274,7 @@ export function HistoryComparisonView({ comparison }: { comparison: HistoricalCo
             aria-label="Provisional period statistics table"
             tabIndex={0}
           >
-            <table className="data-table compact-table">
+            <table className="data-table compact-table numeric-columns">
               <caption className="sr-only">
                 Statistics from incomplete observations in each period
               </caption>
