@@ -1,15 +1,18 @@
 import { MonitoringApiError } from "./monitoringApi";
 import { MonitoringValidationError } from "./monitoringValidation";
 
+// What happened + what to do (docs/ui-principles.md §9.4).
 const messages = {
-  communication: "Monitoring is temporarily unreachable. Try refreshing.",
-  timeout: "The monitoring request timed out. Try refreshing.",
-  unauthenticated: "The monitoring endpoint did not accept your session.",
-  forbidden: "Your session does not have access to this monitoring endpoint.",
-  conflict: "The local operator identity is ambiguous.",
-  invalid: "Monitoring returned data in an unexpected format.",
-  "not-found": "The requested monitoring resource was not found.",
-  request: "The monitoring request could not be completed.",
+  communication: "Monitoring is temporarily unreachable. Refresh in a moment.",
+  timeout: "The monitoring request timed out. Refresh to try again.",
+  unauthenticated: "The monitoring endpoint did not accept your session. Sign in again through the Portal.",
+  forbidden:
+    "Your session does not have access to this monitoring endpoint. Ask the platform administrator for the operator role.",
+  conflict: "The local operator identity is ambiguous. Contact the platform administrator.",
+  invalid:
+    "Monitoring returned data in an unexpected format. Refresh, and report it to the platform team if it persists.",
+  "not-found": "The requested monitoring resource was not found. It may have been removed; refresh the list.",
+  request: "The monitoring request could not be completed. Refresh to try again.",
 };
 
 export type MonitoringErrorKind = keyof typeof messages;
