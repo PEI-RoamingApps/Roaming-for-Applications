@@ -163,7 +163,7 @@ it("distinguishes confirmed empty data from unavailable data during refresh", as
 it("keeps Overview and its operator usage available during an FM failure", async () => {
   const { element } = await start("", null);
   expect(element.textContent).toContain("Infrastructure Overview");
-  expect(element.textContent).toContain("Monitored service instances");
+  expect(element.textContent).toContain("Inventory");
   expect(element.textContent).toContain("Confirmed outgoing active instancesUnavailable");
   expect(element.querySelector('a[href="#/federation"]')).not.toBeNull();
 });

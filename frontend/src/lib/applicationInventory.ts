@@ -35,7 +35,15 @@ type InstanceIdentity = Pick<InventoryGroup, "id" | "name" | "version" | "provid
   application: MonitoredApplication | null;
 };
 
-export function measuredWorkloadMetric(row: CurrentWorkload, key: InventoryMetric): number | null {
+/** Numeric readings a workload sample can carry. */
+export type SampleMetric =
+  | InventoryMetric
+  | "network_rx_bytes"
+  | "network_tx_bytes"
+  | "network_rx_bytes_per_second"
+  | "network_tx_bytes_per_second";
+
+export function measuredWorkloadMetric(row: CurrentWorkload, key: SampleMetric): number | null {
   const { sample } = row;
   const amount = sample?.[key];
   if (
@@ -269,4 +277,32 @@ export function summarizeApplicationInventory(usage: CurrentUsage) {
 export function compareVerifiedUsage(a: number | null, b: number | null): number {
   if (a === null) return b === null ? 0 : 1;
   return b === null ? -1 : b - a;
+}
+
+export type ResourceReading =
+  | { kind: "verified"; value: number }
+  | { kind: "partial"; value: number; measured: number; expected: number }
+  | { kind: "unavailable"; measured: number | null; expected: number | null };
+
+/**
+ * Reading for an aggregate card. A verified total wins. Otherwise, when some workloads
+ * were measured, the sum of their readings is a lower bound ("at least"): missing
+ * workloads can only add consumption. Workloads whose identity is not verified are
+ * excluded so the bound never includes consumption that may belong elsewhere.
+ * See docs/ui-principles.md §5.2.
+ */
+export function resourceReading(usage: CurrentUsage | null, key: SampleMetric): ResourceReading {
+  const verified = verifiedMetric(usage, key);
+  if (verified !== null) return { kind: "verified", value: verified };
+  const coverage = usage?.coverage[key];
+  const expected = coverage?.expected_workloads ?? null;
+  const unavailable = { kind: "unavailable" as const, measured: coverage?.measured_workloads ?? null, expected };
+  if (!usage || usage.status === "unavailable" || !expected) return unavailable;
+  const values = distinctWorkloads(usage.workloads)
+    .filter((row) => row.identity_verified !== false)
+    .map((row) => measuredWorkloadMetric(row, key))
+    .filter((value): value is number => value !== null && Number.isFinite(value) && value >= 0);
+  const sum = values.reduce((total, value) => total + value, 0);
+  if (!values.length || !Number.isFinite(sum)) return unavailable;
+  return { kind: "partial", value: sum, measured: values.length, expected };
 }

@@ -126,8 +126,8 @@ it("renders verified live values, explicit gaps and deduplicated IDs", () => {
   expect(html).toContain("local-provider");
   expect(html).toContain("0.00000005 vCPU");
   expect(html).toContain("0 B");
-  expect(html).toContain("Monitored service instances");
-  expect(html).toContain("Ephemeral storage used");
+  expect(html).toContain("Instances");
+  expect(html).toContain("Temporary storage");
   expect(html).toContain("Unavailable");
   expect(html).not.toContain("Demo · Operational");
   expect(html).not.toContain("Top Resource-Consuming Applications");
@@ -197,7 +197,7 @@ it("shows stale usage while retaining independent scope data", () => {
       usage={state(usage, new MonitoringError("communication"))}
     />,
   );
-  expect(html).toContain("Stale data");
+  expect(html).toContain("Stale");
   expect(html).toContain("local-provider");
   expect(html).toContain("Monitoring is temporarily unreachable");
 });

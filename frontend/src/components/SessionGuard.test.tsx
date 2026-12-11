@@ -63,7 +63,7 @@ it("mounts the live dashboard, keeps state during an ordinary session check, and
 
   expect(ui.element.textContent).toContain("0.00000005 vCPU");
   expect(ui.element.textContent).toContain("0 B");
-  expect(ui.element.textContent).toContain("Last successful usage response");
+  expect(ui.element.textContent).toContain("· Updated");
   await click(ui.element, "Collapse navigation");
   expect(ui.element.querySelector(".shell")?.classList.contains("is-expanded")).toBe(false);
   await act(async () => window.dispatchEvent(new Event("focus")));
@@ -248,7 +248,7 @@ it("keeps stale totals on 503, clears them on 409 or malformed data, and support
     Response.json({ ...usage, status: ["partial"] }),
   );
   await click(ui.element, "Refresh");
-  expect(ui.element.textContent).toContain("Stale data");
+  expect(ui.element.textContent).toContain("Stale · Updated");
   expect(ui.element.textContent).toContain("0.00000005 vCPU");
   await click(ui.element, "Refresh");
   expect(ui.element.textContent).toContain("The local operator identity is ambiguous.");
@@ -303,6 +303,6 @@ it("shows ambiguous workload data as provisional and distinguishes measurement t
     evaluatedAt,
     metricSampleAt,
   ]);
-  expect(ui.element.textContent).toContain("Last successful usage response");
+  expect(ui.element.textContent).toContain("· Updated");
   expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 });
