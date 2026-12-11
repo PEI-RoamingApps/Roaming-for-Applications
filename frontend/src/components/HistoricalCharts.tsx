@@ -42,7 +42,7 @@ function segments(values: (number | null)[]) {
 }
 
 function chartScale(maximum: number, metric: HistoricalMetric) {
-  if (metric === "cpu_millicores") return { unit: "mCPU", divisor: 1 };
+  if (metric === "cpu_millicores") return { unit: "vCPU", divisor: 1000 };
   const suffix = metric.endsWith("_per_second") ? "/s" : "";
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   let exponent = 0;

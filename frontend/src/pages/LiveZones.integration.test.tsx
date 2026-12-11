@@ -155,7 +155,7 @@ it("opens a zone UUID directly and presents node and workload measurements separ
   const ui = prepare(`zones/${localZone.toUpperCase()}`);
   await ui.start();
   expect(ui.element.querySelector("h1")?.textContent).toBe("South Cluster");
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   expect(ui.element.textContent).toContain("2/2 workloads complete");
   expect(ui.element.textContent).toContain("A control path may serve multiple zones");
   expect(ui.element.textContent).toContain(controlPath);
@@ -178,9 +178,9 @@ it("opens a zone UUID directly and presents node and workload measurements separ
 
   const columns = nodeTable?.querySelectorAll("tbody td");
   expect(columns?.[0].textContent).toContain("partial");
-  expect(columns?.[1].textContent).toContain("Usage0 mCPU");
-  expect(columns?.[1].textContent).toContain("Capacity4,000 mCPU");
-  expect(columns?.[1].textContent).toContain("Allocatable3,800 mCPU");
+  expect(columns?.[1].textContent).toContain("Usage0 vCPU");
+  expect(columns?.[1].textContent).toContain("Capacity4 vCPU");
+  expect(columns?.[1].textContent).toContain("Allocatable3.8 vCPU");
   expect(columns?.[1].textContent).toContain("Usage / node capacity0%");
   expect(columns?.[2].textContent).toContain("Usage4 KiB");
   expect(columns?.[2].textContent).toContain("CapacityUnavailable");
@@ -233,7 +233,7 @@ it("waits for the shared scope on direct navigation and cancels both requests if
     pendingUsage.resolve(Response.json(zoneUsage()));
     pendingNodes.resolve(Response.json(nodeUsage()));
   });
-  expect(ui.element.textContent).not.toMatch(/south-worker|0\.00005 mCPU/);
+  expect(ui.element.textContent).not.toMatch(/south-worker|0\.00000005 vCPU/);
 });
 
 it("discards late workload and node data when switching between zones", async () => {
@@ -251,7 +251,7 @@ it("discards late workload and node data when switching between zones", async ()
   await click(ui.element, "Refresh nodes");
   await ui.navigate(`zones/${secondZone}`);
   expect(ui.element.querySelector("h1")?.textContent).toBe("North Cluster");
-  expect(ui.element.textContent).not.toMatch(/south-worker|0\.00005 mCPU/);
+  expect(ui.element.textContent).not.toMatch(/south-worker|0\.00000005 vCPU/);
   expect(ui.calls(usagePath())[1][1]?.signal?.aborted).toBe(true);
   expect(ui.calls(nodesPath())[1][1]?.signal?.aborted).toBe(true);
   await act(async () => {
@@ -339,7 +339,7 @@ it("keeps reported capacity visible when node usage collection is unavailable", 
   await ui.start();
   expect(ui.element.textContent).toContain("No usable node usage measurements were reported");
   const columns = ui.element.querySelectorAll('[aria-label="Infrastructure nodes table"] tbody td');
-  expect(columns[1].textContent).toContain("Capacity4,000 mCPU");
+  expect(columns[1].textContent).toContain("Capacity4 vCPU");
   expect(columns[1].textContent).toContain("UsageUnavailable");
   expect(columns[1].textContent).toContain("Usage / node capacityUnavailable");
   expect(columns[2].textContent).toContain("Capacity4 KiB");
@@ -352,11 +352,11 @@ it("renders pod-spec demand and pressure independently from node use and Kuberne
   const columns = ui.element.querySelectorAll('[aria-label="Infrastructure nodes table"] tbody td');
   expect(columns[0].textContent).toContain("Kubernetes conditionsDisk pressure False");
   expect(columns[0].textContent).toContain("Pod API snapshot");
-  expect(columns[1].textContent).toContain("Usage3,200 mCPU");
+  expect(columns[1].textContent).toContain("Usage3.2 vCPU");
   expect(columns[1].textContent).toContain("Elevated utilization");
-  expect(columns[1].textContent).toContain("Pod-spec requests4,000 mCPU");
+  expect(columns[1].textContent).toContain("Pod-spec requests4 vCPU");
   expect(columns[1].textContent).toContain(
-    "Estimated unrequested allocatable−200 mCPU · Overcommitted",
+    "Estimated unrequested allocatable−0.2 vCPU · Overcommitted",
   );
   expect(columns[1].textContent).toContain("1/3 containers with a finite limit");
   expect(columns[2].textContent).toContain("Pod-spec requestsUnavailable");
@@ -391,7 +391,7 @@ it("retains a stale node result after 503 and rejects mismatched workload and no
   expect(ui.element.textContent).toContain("south-worker");
   await click(ui.element, "Refresh zone");
   expect(ui.element.textContent).toContain("Monitoring returned data in an unexpected format.");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   expect(ui.element.textContent).toContain("south-worker");
   await click(ui.element, "Refresh nodes");
   expect(ui.element.textContent).not.toMatch(/south-worker|north-worker/);
@@ -408,7 +408,7 @@ it("clears zone and node data during authorization revalidation", async () => {
   await click(ui.element, "Refresh nodes");
   await click(ui.element, "Refresh zone");
   expect(ui.element.textContent).toContain("Checking monitoring access");
-  expect(ui.element.textContent).not.toMatch(/South Cluster|south-worker|0\.00005 mCPU/);
+  expect(ui.element.textContent).not.toMatch(/South Cluster|south-worker|0\.00000005 vCPU/);
   expect(ui.calls(nodesPath())[1][1]?.signal?.aborted).toBe(true);
   await act(async () => lateNodes.resolve(Response.json(nodeUsage())));
   expect(ui.element.textContent).not.toContain("south-worker");
@@ -417,5 +417,5 @@ it("clears zone and node data during authorization revalidation", async () => {
   expect(ui.element.textContent).toContain(
     "Your session does not have access to this monitoring endpoint",
   );
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 });
