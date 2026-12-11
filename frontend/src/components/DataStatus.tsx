@@ -1,5 +1,6 @@
 import type { MonitoringSnapshot } from "../hooks/useMonitoringEndpoint";
 import type { UsageStatus } from "../types/monitoringApi";
+import { UtcTime } from "./UtcTime";
 
 /** The single data-state vocabulary shared by every page (docs/ui-principles.md §5.1). */
 export type DataState = "loading" | "current" | "partial" | "stale" | "unavailable";
@@ -22,8 +23,6 @@ export function dataState(
   if (usageStatus === "partial") return "partial";
   return "current";
 }
-
-const shortTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /**
  * One status line: icon + text + colour, never colour alone (§6.1), followed by
@@ -53,9 +52,7 @@ export function DataStatus({
         <span className="data-status-time">
           {" "}
           · Updated{" "}
-          <time dateTime={updated.toISOString()} title={updated.toLocaleString()}>
-            {shortTime.format(updated)}
-          </time>
+          <UtcTime value={updated} compact />
         </span>
       )}
     </p>

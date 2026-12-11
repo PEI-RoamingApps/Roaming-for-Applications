@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UtcTime } from "./UtcTime";
 import {
   compareVerifiedUsage,
   inventoryMetricKeys,
@@ -37,7 +38,7 @@ function labelReason(reason: string) {
 function MeasurementTime({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      {label} <time dateTime={value}>{new Date(value).toLocaleString()}</time>
+      {label} <UtcTime value={value} />
     </div>
   );
 }

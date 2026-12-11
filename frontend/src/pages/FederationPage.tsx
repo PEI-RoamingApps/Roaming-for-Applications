@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { UtcTime } from "../components/UtcTime";
 import { FederationIndicators } from "../components/FederationIndicators";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useMonitoringEndpoint, type MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
@@ -47,7 +48,7 @@ function Table({
 }
 
 function Timestamp({ value }: { value: string }) {
-  return <time dateTime={value}>{new Date(value).toLocaleString()}</time>;
+  return <UtcTime value={value} />;
 }
 
 export function FederationPage({

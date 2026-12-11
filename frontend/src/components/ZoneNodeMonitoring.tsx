@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UtcTime } from "./UtcTime";
 import { useMonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
 import {
   formatBytes,
@@ -70,7 +71,7 @@ const allocationReasons: Record<string, string> = {
 };
 
 function timestamp(value: string) {
-  return <time dateTime={value}>{new Date(value).toLocaleString()}</time>;
+  return <UtcTime value={value} />;
 }
 
 function CapacityPressure({ utilization }: { utilization: number | null }) {
