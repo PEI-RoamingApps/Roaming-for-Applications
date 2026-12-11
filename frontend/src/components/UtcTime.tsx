@@ -22,7 +22,13 @@ const short = new Intl.DateTimeFormat("en", {
 
 export const formatUtc = (value: string | number | Date) => `${full.format(new Date(value))} UTC`;
 
-export function UtcTime({ value, compact = false }: { value: string | number | Date; compact?: boolean }) {
+export function UtcTime({
+  value,
+  compact = false,
+}: {
+  value: string | number | Date;
+  compact?: boolean;
+}) {
   const date = new Date(value);
   return (
     // Keep the API's original timestamp (with its precision and offset) as machine-readable value.

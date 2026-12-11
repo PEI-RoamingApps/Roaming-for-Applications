@@ -14,7 +14,8 @@ import type { NodeConditionName, NodeUsage } from "../types/monitoringApi";
 import { MonitoringStatus } from "./MonitoringStatus";
 
 const collectionReasons: Record<string, string> = {
-  control_path_selection_required: "This zone runs on more than one cluster. Choose a cluster to view its nodes.",
+  control_path_selection_required:
+    "This zone runs on more than one cluster. Choose a cluster to view its nodes.",
   no_active_compute_path: "This zone has no active cluster.",
   control_path_unavailable: "The selected cluster is unavailable. Try another cluster or refresh.",
   adapter_does_not_support_node_metrics: "This cluster does not report node measurements.",
@@ -197,7 +198,9 @@ function NodeResources({ node, type }: { node: NodeUsage; type: "cpu" | "memory"
             node.metric_details?.[field]?.prometheus_sample_at ? (
               <div key={field}>
                 <dt className="text-xs text-zinc-600">{label} sample</dt>
-                <dd className="text-xs">{timestamp(node.metric_details[field]!.prometheus_sample_at!)}</dd>
+                <dd className="text-xs">
+                  {timestamp(node.metric_details[field]!.prometheus_sample_at!)}
+                </dd>
               </div>
             ) : null,
           )}
@@ -235,7 +238,9 @@ function NodeTable({ nodes }: { nodes: NodeUsage[] }) {
                 {node.name}
               </th>
               <td>
-                <span className="capitalize">{node.status === "available" ? "Measured" : node.status}</span>
+                <span className="capitalize">
+                  {node.status === "available" ? "Measured" : node.status}
+                </span>
                 {(["MemoryPressure", "DiskPressure", "PIDPressure"] as const).map((name) =>
                   node.conditions?.[name]?.status === "True" ? (
                     <div key={name} className="data-status data-status-warning">
@@ -249,42 +254,42 @@ function NodeTable({ nodes }: { nodes: NodeUsage[] }) {
                   </div>
                 )}
                 <details className="cell-disclosure mt-2">
-                <summary>Details</summary>
-                <div className="mt-1 text-xs text-zinc-600">
-                  {node.source && <div>Source {node.source}</div>}
-                  {node.observed_at && <div>Observed {timestamp(node.observed_at)}</div>}
-                  {node.evaluated_at && <div>Evaluated {timestamp(node.evaluated_at)}</div>}
-                  {node.window && <div>Sample window {node.window}</div>}
-                  {!node.observed_at && !node.evaluated_at && (
-                    <div>Observation time unavailable</div>
-                  )}
-                  {node.allocation?.status === "available" ? (
-                    <div className="mt-2">
-                      Pod API snapshot{" "}
-                      {node.allocation.observed_at && timestamp(node.allocation.observed_at)}
-                    </div>
-                  ) : (
-                    <div className="mt-2">
-                      Pod allocation unavailable
-                      {node.allocation?.reason &&
-                        Object.hasOwn(allocationReasons, node.allocation.reason) &&
-                        ` · ${allocationReasons[node.allocation.reason]}`}
-                    </div>
-                  )}
-                  {node.conditions && Object.entries(node.conditions).length > 0 && (
-                    <div className="mt-2">
-                      <strong>Kubernetes conditions</strong>
-                      {Object.entries(node.conditions).map(([name, condition]) => (
-                        <div key={name}>
-                          {conditionLabels[name as NodeConditionName]} {condition.status}
-                          {condition.last_transition_at && (
-                            <> · {timestamp(condition.last_transition_at)}</>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  <summary>Details</summary>
+                  <div className="mt-1 text-xs text-zinc-600">
+                    {node.source && <div>Source {node.source}</div>}
+                    {node.observed_at && <div>Observed {timestamp(node.observed_at)}</div>}
+                    {node.evaluated_at && <div>Evaluated {timestamp(node.evaluated_at)}</div>}
+                    {node.window && <div>Sample window {node.window}</div>}
+                    {!node.observed_at && !node.evaluated_at && (
+                      <div>Observation time unavailable</div>
+                    )}
+                    {node.allocation?.status === "available" ? (
+                      <div className="mt-2">
+                        Pod API snapshot{" "}
+                        {node.allocation.observed_at && timestamp(node.allocation.observed_at)}
+                      </div>
+                    ) : (
+                      <div className="mt-2">
+                        Pod allocation unavailable
+                        {node.allocation?.reason &&
+                          Object.hasOwn(allocationReasons, node.allocation.reason) &&
+                          ` · ${allocationReasons[node.allocation.reason]}`}
+                      </div>
+                    )}
+                    {node.conditions && Object.entries(node.conditions).length > 0 && (
+                      <div className="mt-2">
+                        <strong>Kubernetes conditions</strong>
+                        {Object.entries(node.conditions).map(([name, condition]) => (
+                          <div key={name}>
+                            {conditionLabels[name as NodeConditionName]} {condition.status}
+                            {condition.last_transition_at && (
+                              <> · {timestamp(condition.last_transition_at)}</>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </details>
               </td>
               <td>
@@ -389,7 +394,11 @@ export function ZoneNodeMonitoring({ zoneId }: { zoneId: string }) {
         <>
           <p className="mt-3 text-sm text-zinc-700">
             <span className="font-medium">
-              {data.status === "available" ? "All nodes measured" : data.status === "partial" ? "Partial data" : "Unavailable"}
+              {data.status === "available"
+                ? "All nodes measured"
+                : data.status === "partial"
+                  ? "Partial data"
+                  : "Unavailable"}
             </span>
             {description && <> · {description}</>}
           </p>

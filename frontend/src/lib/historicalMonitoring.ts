@@ -58,7 +58,8 @@ export function formatHistoricalValue(
   value: number | null | undefined,
 ): string {
   if (value == null) return "Unavailable";
-  const amount = metric === "cpu_millicores" ? formatCpu(Math.abs(value)) : formatBytes(Math.abs(value));
+  const amount =
+    metric === "cpu_millicores" ? formatCpu(Math.abs(value)) : formatBytes(Math.abs(value));
   if (metric === "cpu_millicores") return `${value < 0 ? "−" : ""}${amount}`;
   return `${value < 0 ? "−" : ""}${amount}${metric.endsWith("_per_second") ? "/s" : ""}`;
 }

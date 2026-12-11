@@ -293,10 +293,7 @@ it("requires explicit selection for multiple paths, cancels switching requests, 
 
 it.each([
   ["no_active_compute_path", "This zone has no active cluster."],
-  [
-    "adapter_does_not_support_node_metrics",
-    "This cluster does not report node measurements.",
-  ],
+  ["adapter_does_not_support_node_metrics", "This cluster does not report node measurements."],
   ["collection_failed", "Node measurements could not be collected. Refresh to try again."],
   ["no_nodes_reported", "The selected cluster reported no nodes."],
 ])("renders node collection state %s", async (reason, message) => {

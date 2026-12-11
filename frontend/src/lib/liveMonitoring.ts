@@ -136,7 +136,8 @@ export function formatCpu(millicores: number | null): string {
   const vcpu = millicores / 1000;
   const magnitude = Math.abs(vcpu);
   // Keep measured non-zero readings distinguishable from a reported zero.
-  const format = magnitude > 0 && magnitude < 0.01 ? tinyCpu : magnitude < 1 ? fractionalCpu : resourceNumber;
+  const format =
+    magnitude > 0 && magnitude < 0.01 ? tinyCpu : magnitude < 1 ? fractionalCpu : resourceNumber;
   return `${format.format(vcpu)} vCPU`;
 }
 

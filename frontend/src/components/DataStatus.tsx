@@ -17,7 +17,8 @@ export function dataState(
   snapshot: Pick<MonitoringSnapshot<unknown>, "data" | "loading" | "error" | "stale">,
   usageStatus?: UsageStatus | null,
 ): DataState {
-  if (snapshot.data === null) return snapshot.loading && !snapshot.error ? "loading" : "unavailable";
+  if (snapshot.data === null)
+    return snapshot.loading && !snapshot.error ? "loading" : "unavailable";
   if (snapshot.error || snapshot.stale) return "stale";
   if (usageStatus === "unavailable") return "unavailable";
   if (usageStatus === "partial") return "partial";
@@ -51,8 +52,7 @@ export function DataStatus({
       {updated && (
         <span className="data-status-time">
           {" "}
-          · Updated{" "}
-          <UtcTime value={updated} compact />
+          · Updated <UtcTime value={updated} compact />
         </span>
       )}
     </p>

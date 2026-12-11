@@ -7,16 +7,17 @@ import { ambiguousWorkloadUsage, scope, usage } from "../test/monitoringFixtures
 import { resourceReading } from "./applicationInventory";
 import { formatCpu } from "./liveMonitoring";
 
-const state = <T,>(data: T | null) => ({
-  data,
-  updatedAt: Date.UTC(2026, 11, 11, 12),
-  error: null,
-  loading: false,
-  refreshing: false,
-  stale: false,
-  checking: false,
-  refresh: () => undefined,
-}) satisfies MonitoringSnapshot<T> & { checking: boolean; refresh: () => void };
+const state = <T,>(data: T | null) =>
+  ({
+    data,
+    updatedAt: Date.UTC(2026, 11, 11, 12),
+    error: null,
+    loading: false,
+    refreshing: false,
+    stale: false,
+    checking: false,
+    refresh: () => undefined,
+  }) satisfies MonitoringSnapshot<T> & { checking: boolean; refresh: () => void };
 
 it("prefers the verified total", () => {
   expect(resourceReading(usage, "cpu_millicores")).toEqual({ kind: "verified", value: 0.00005 });

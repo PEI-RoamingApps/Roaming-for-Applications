@@ -296,7 +296,11 @@ export function resourceReading(usage: CurrentUsage | null, key: SampleMetric): 
   if (verified !== null) return { kind: "verified", value: verified };
   const coverage = usage?.coverage[key];
   const expected = coverage?.expected_workloads ?? null;
-  const unavailable = { kind: "unavailable" as const, measured: coverage?.measured_workloads ?? null, expected };
+  const unavailable = {
+    kind: "unavailable" as const,
+    measured: coverage?.measured_workloads ?? null,
+    expected,
+  };
   if (!usage || usage.status === "unavailable" || !expected) return unavailable;
   const values = distinctWorkloads(usage.workloads)
     .filter((row) => row.identity_verified !== false)
