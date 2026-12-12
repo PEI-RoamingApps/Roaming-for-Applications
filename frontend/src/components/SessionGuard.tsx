@@ -2,11 +2,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MonitoringAccessProvider } from '../hooks/monitoringAccess'
 import { watchSession, type PortalSessionResponse, type SessionCheckState } from '../lib/session'
 
-const OperatorSession = createContext<PortalSessionResponse | null>(null)
+const Session = createContext<PortalSessionResponse | null>(null)
 
-export function useOperatorSession(): PortalSessionResponse {
-  const session = useContext(OperatorSession)
-  if (!session) throw new Error('Operator session is required')
+export function useSession(): PortalSessionResponse {
+  const session = useContext(Session)
+  if (!session) throw new Error('A signed-in session is required')
   return session
 }
 
@@ -26,30 +26,30 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     }
   }, [attempt])
 
-  if (state.kind === 'operator') {
-    const { user } = state
+  if (state.kind === 'operator' || state.kind === 'developer') {
+    const { kind, user } = state
     async function revalidate() {
       const session = await watcher.current?.revalidate()
-      return session?.kind === 'operator' && session.user.subject === user.subject
+      return session?.kind === kind && session.user.subject === user.subject
     }
     return (
-      <OperatorSession.Provider key={user.subject} value={user}>
+      <Session.Provider key={`${kind}:${user.subject}`} value={user}>
         <MonitoringAccessProvider revalidate={revalidate}>{children}</MonitoringAccessProvider>
-      </OperatorSession.Provider>
+      </Session.Provider>
     )
   }
 
   const title = {
     loading: 'Checking your session',
     anonymous: 'Sign in to OpenOP',
-    'access-denied': 'Operator access required',
+    'access-denied': 'Access required',
     unavailable: 'Authentication unavailable',
   }[state.kind]
 
   return (
     <main className="min-h-screen bg-[#fafaf9] px-4 py-16 text-zinc-900" aria-busy={state.kind === 'loading'}>
       <section className="mx-auto max-w-lg rounded-xl border border-zinc-200 bg-white p-8 shadow-sm" aria-labelledby="session-title">
-        <p className="text-sm font-semibold text-blue-700">OpenOP · Operator monitoring</p>
+        <p className="text-sm font-semibold text-blue-700">OpenOP · Control Center</p>
         <h1 id="session-title" className="mt-4 text-2xl font-semibold">{title}</h1>
         {state.kind === 'anonymous' && (
           <>
@@ -57,7 +57,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
             <a className="primary-button mt-6 inline-block" href={portalLogin}>Open Portal login</a>
           </>
         )}
-        {state.kind === 'access-denied' && <p className="mt-3 text-zinc-600">Your account does not have the operator role.</p>}
+        {state.kind === 'access-denied' && <p className="mt-3 text-zinc-600">Your account has neither the operator nor the application provider role. Ask the platform administrator for access.</p>}
         {state.kind === 'unavailable' && (
           <>
             <p className="mt-3 text-zinc-600">Your session could not be checked. Try again.</p>

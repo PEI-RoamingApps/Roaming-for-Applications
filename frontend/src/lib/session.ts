@@ -10,6 +10,7 @@ export interface PortalSessionResponse {
 
 export type SessionState =
   | { kind: 'operator'; user: PortalSessionResponse }
+  | { kind: 'developer'; user: PortalSessionResponse }
   | { kind: 'access-denied'; user: PortalSessionResponse }
   | { kind: 'anonymous' }
 
@@ -59,7 +60,9 @@ export async function getSession(signal?: AbortSignal): Promise<SessionState> {
   if (response.status === 401) return { kind: 'anonymous' }
   if (!response.ok) throw new Error(`Portal authentication unavailable (HTTP ${response.status})`)
   const user = parseSession(await response.json())
-  return user.roles.includes('operator') ? { kind: 'operator', user } : { kind: 'access-denied', user }
+  // An operator who is also a developer enters as operator and gets both menus.
+  if (user.roles.includes('operator')) return { kind: 'operator', user }
+  return { kind: user.roles.includes('app-provider') ? 'developer' : 'access-denied', user }
 }
 
 /** Recheck on return from the Portal and periodically while the dashboard remains open. */
