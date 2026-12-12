@@ -33,7 +33,7 @@ it("validates OEG scope and current usage while preserving zero, null and omitte
   expect(verifiedMetric(usage, "ephemeral_storage_used_bytes")).toBeNull();
   expect(verifiedMetric(usage, "network_rx_bytes")).toBeNull();
   expect(serviceInstanceCount(usage)).toBe(1);
-  expect(formatCpu(0.00005)).not.toMatch(/0 mCPU/);
+  expect(formatCpu(0.00005)).not.toMatch(/0 vCPU/);
   expect(formatBytes(0)).toBe("0 B");
 });
 
@@ -124,10 +124,10 @@ it.each([
 it("renders verified live values, explicit gaps and deduplicated IDs", () => {
   const html = renderToStaticMarkup(<OverviewContent scope={state(scope)} usage={state(usage)} />);
   expect(html).toContain("local-provider");
-  expect(html).toContain("0.00005 mCPU");
+  expect(html).toContain("0.00000005 vCPU");
   expect(html).toContain("0 B");
-  expect(html).toContain("Monitored service instances");
-  expect(html).toContain("Ephemeral storage used");
+  expect(html).toContain("Instances");
+  expect(html).toContain("Temporary storage");
   expect(html).toContain("Unavailable");
   expect(html).not.toContain("Demo · Operational");
   expect(html).not.toContain("Top Resource-Consuming Applications");
@@ -177,7 +177,7 @@ it("renders empty and ambiguous states without inferred usage", () => {
     <OverviewContent scope={state({ ...scope, ambiguous_provider: true })} usage={state(usage)} />,
   );
   expect(ambiguous).toContain("Operator identity is ambiguous");
-  expect(ambiguous).not.toContain("0.00005 mCPU");
+  expect(ambiguous).not.toContain("0.00000005 vCPU");
   const conflicting = renderToStaticMarkup(
     <OverviewContent
       scope={state({
@@ -197,7 +197,7 @@ it("shows stale usage while retaining independent scope data", () => {
       usage={state(usage, new MonitoringError("communication"))}
     />,
   );
-  expect(html).toContain("Stale data");
+  expect(html).toContain("Stale");
   expect(html).toContain("local-provider");
   expect(html).toContain("Monitoring is temporarily unreachable");
 });
@@ -210,6 +210,6 @@ it("keeps valid usage visible when the independent scope request fails", () => {
     />,
   );
   expect(html).toContain("local-provider");
-  expect(html).toContain("0.00005 mCPU");
+  expect(html).toContain("0.00000005 vCPU");
   expect(html).toContain("Monitoring is temporarily unreachable");
 });

@@ -58,9 +58,9 @@ it("shows distinct instances, safe inventory labels, and per-metric coverage in 
     [...overview.querySelectorAll("article")]
       .find((article) => article.querySelector("h3")?.textContent === name)
       ?.querySelector(".metric-value")?.textContent;
-  expect(card("Monitored inventory groups")).toBe("2");
-  expect(card("Monitored service instances")).toBe("3");
-  expect(card("Confirmed incoming federated instances")).toBe("1");
+  expect(card("Applications")).toBe("2");
+  expect(card("Instances")).toBe("3");
+  expect(card("Partner instances")).toBe("1");
   const groups = overview.querySelector('[aria-label="Application resource usage table"]');
   expect(groups?.textContent).toContain("Video Analytics");
   expect(groups?.textContent).toContain("Application registration · 2.0");

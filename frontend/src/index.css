@@ -455,8 +455,15 @@
     font-weight: 600;
   }
 
-  .data-table .numeric-cell {
+  /* Numbers align to the right so digits line up (docs/ui-principles.md §4.3). */
+  .data-table .numeric-cell,
+  .data-table.numeric-columns td,
+  .data-table.numeric-columns thead th:not(:first-child) {
     text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .data-table .numeric-cell {
     white-space: nowrap;
   }
 
@@ -558,6 +565,48 @@
   .primary-button:hover {
     background: #244ac9;
   }
+
+  /* Page-level actions such as Refresh share one name and style (docs/ui-principles.md §9.1). */
+  .secondary-button {
+    min-height: 44px;
+    border: 1px solid #d4d4d8;
+    border-radius: .5rem;
+    background: white;
+    padding: .7rem 1rem;
+    color: #18181b;
+    font-size: .875rem;
+    font-weight: 500;
+  }
+
+  .secondary-button:hover {
+    background: #f4f4f5;
+  }
+
+  .secondary-button:disabled,
+  .primary-button:disabled {
+    cursor: not-allowed;
+    opacity: .6;
+  }
+
+  /* Data state: icon + text + colour (docs/ui-principles.md §5.1, §6.1). */
+  .data-status {
+    margin-top: .25rem;
+    font-size: .8125rem;
+  }
+
+  .cell-disclosure > summary {
+    cursor: pointer;
+    min-height: 24px;
+    color: #244ac9;
+    font-size: .75rem;
+  }
+
+  .metric-note .data-status { margin-top: 0; font-size: inherit; }
+  .data-status-label { font-weight: 550; }
+  .data-status-time { color: #52525b; font-weight: 400; }
+  .data-status-ok { color: #047857; }
+  .data-status-warning { color: #92400e; }
+  .data-status-neutral { color: #52525b; }
 
   .capacity-summary {
     display: grid;
@@ -1129,3 +1178,19 @@ summary:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   .app-main, .sidebar, .nav-item, .profile-entry { transition: none; }
 }
+
+.overview-inventory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  border: 1px solid #dedee2;
+  border-radius: .75rem;
+  background: white;
+  overflow: hidden;
+}
+.overview-inventory .overview-kpi {
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  box-shadow: inset -1px 0 0 #e4e4e7;
+}
+.overview-inventory .metric-value { font-size: 1.5rem; }
+.overview-inventory .metric-unavailable { font-size: .875rem; }

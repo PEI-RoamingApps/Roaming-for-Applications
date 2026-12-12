@@ -61,9 +61,9 @@ it("mounts the live dashboard, keeps state during an ordinary session check, and
   expect(ui.calls("scope")).toHaveLength(0);
   await act(async () => pending.resolve(Response.json(operator)));
 
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   expect(ui.element.textContent).toContain("0 B");
-  expect(ui.element.textContent).toContain("Last successful usage response");
+  expect(ui.element.textContent).toContain("· Updated");
   await click(ui.element, "Collapse navigation");
   expect(ui.element.querySelector(".shell")?.classList.contains("is-expanded")).toBe(false);
   await act(async () => window.dispatchEvent(new Event("focus")));
@@ -97,7 +97,7 @@ it("times out an initial Portal check and ignores its late success during a manu
   expect(ui.calls("scope")).toHaveLength(0);
 
   await act(async () => retry.resolve(Response.json(operator)));
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 });
 
 it("recovers on focus after a background session timeout releases the shared check", async () => {
@@ -110,18 +110,18 @@ it("recovers on focus after a background session timeout releases the shared che
     window.dispatchEvent(new Event("pageshow"));
   });
   expect(ui.calls("session")).toHaveLength(2);
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 
   await advance(SESSION_CHECK_TIMEOUT_MS);
   expect(ui.calls("session")[1][1]?.signal?.aborted).toBe(true);
   expect(ui.element.textContent).toContain("Authentication unavailable");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(ui.calls("session")).toHaveLength(3);
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   await act(async () => late.resolve(new Response(null, { status: 401 })));
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 });
 
 it("clears both snapshots on a 401, aborts the other request, and only reloads after Portal confirms the session", async () => {
@@ -136,7 +136,7 @@ it("clears both snapshots on a 401, aborts the other request, and only reloads a
 
   expect(ui.element.textContent).toContain("Checking monitoring access");
   expect(ui.element.textContent).not.toContain("local-provider");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   expect(ui.calls("scope")[1][1]?.signal?.aborted).toBe(true);
   expect(ui.calls("session")).toHaveLength(2);
   await act(async () =>
@@ -145,7 +145,7 @@ it("clears both snapshots on a 401, aborts the other request, and only reloads a
   expect(ui.element.textContent).not.toContain("late-provider");
   await act(async () => sessionCheck.resolve(Response.json(operator)));
 
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   expect(ui.calls("scope")).toHaveLength(3);
   expect(ui.calls("usage")).toHaveLength(3);
 });
@@ -194,7 +194,7 @@ it("waits for an in-flight Portal check before requesting a fresh verification",
   await act(async () => routine.resolve(Response.json(operator)));
   expect(ui.calls("session")).toHaveLength(3);
   expect(ui.element.textContent).toContain("Sign in to OpenOP");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 });
 
 it("starts the queued authorization check when an earlier Portal request times out", async () => {
@@ -213,10 +213,10 @@ it("starts the queued authorization check when an earlier Portal request times o
   expect(ui.calls("session")).toHaveLength(3);
   expect(ui.element.textContent).toContain("Authentication unavailable");
   await act(async () => routine.resolve(Response.json(operator)));
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 
   await act(async () => verification.resolve(Response.json(operator)));
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 });
 
 it("cancels the previous operator requests, resets the shell, and discards late results after a subject change", async () => {
@@ -232,11 +232,11 @@ it("cancels the previous operator requests, resets the shell, and discards late 
 
   expect(ui.element.querySelector(".shell")?.classList.contains("is-expanded")).toBe(true);
   expect(ui.calls("usage")[1][1]?.signal?.aborted).toBe(true);
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   await act(async () => oldUsage.resolve(Response.json(usage)));
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   await act(async () => newUsage.resolve(Response.json(usage)));
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 });
 
 it("keeps stale totals on 503, clears them on 409 or malformed data, and supports retry", async () => {
@@ -248,21 +248,21 @@ it("keeps stale totals on 503, clears them on 409 or malformed data, and support
     Response.json({ ...usage, status: ["partial"] }),
   );
   await click(ui.element, "Refresh");
-  expect(ui.element.textContent).toContain("Stale data");
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("Stale · Updated");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   await click(ui.element, "Refresh");
   expect(ui.element.textContent).toContain("The local operator identity is ambiguous.");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   expect(ui.element.textContent).toContain("local-provider");
   await click(ui.element, "Refresh");
   expect(ui.element.textContent).toContain("Monitoring returned data in an unexpected format.");
   expect(ui.element.textContent).not.toContain("private upstream payload");
   await click(ui.element, "Refresh");
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
   ui.queued.usage.push(new Response(null, { status: 404 }));
   await click(ui.element, "Refresh");
   expect(ui.element.textContent).toContain("The requested monitoring resource was not found.");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 });
 
 it("drops cached aggregates when the scope becomes ambiguous and fetches fresh data when it clears", async () => {
@@ -274,17 +274,17 @@ it("drops cached aggregates when the scope becomes ambiguous and fetches fresh d
   await click(ui.element, "Refresh");
   expect(ui.calls("usage")[1][1]?.signal?.aborted).toBe(true);
   expect(ui.element.textContent).toContain("Operator identity is ambiguous");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 
   const freshUsage = deferred<Response>();
   ui.queued.usage.push(freshUsage.promise);
   await click(ui.element, "Refresh");
   expect(ui.calls("usage")).toHaveLength(3);
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   await act(async () => lateUsage.resolve(Response.json(usage)));
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
   await act(async () => freshUsage.resolve(Response.json(usage)));
-  expect(ui.element.textContent).toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("0.00000005 vCPU");
 });
 
 it("shows ambiguous workload data as provisional and distinguishes measurement times from the HTTP response", async () => {
@@ -303,6 +303,6 @@ it("shows ambiguous workload data as provisional and distinguishes measurement t
     evaluatedAt,
     metricSampleAt,
   ]);
-  expect(ui.element.textContent).toContain("Last successful usage response");
-  expect(ui.element.textContent).not.toContain("0.00005 mCPU");
+  expect(ui.element.textContent).toContain("· Updated");
+  expect(ui.element.textContent).not.toContain("0.00000005 vCPU");
 });

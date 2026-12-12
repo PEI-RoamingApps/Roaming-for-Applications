@@ -199,11 +199,12 @@ export function HistoricalMonitoring({
         {key && (
           <button
             type="button"
-            className="text-button disabled:opacity-50"
+            className="secondary-button"
+            aria-label="Refresh history"
             onClick={endpoint.refresh}
             disabled={endpoint.loading || endpoint.refreshing || endpoint.checking}
           >
-            Refresh history
+            Refresh
           </button>
         )}
       </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { UtcTime } from "../components/UtcTime";
 import { FederationIndicators } from "../components/FederationIndicators";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useMonitoringEndpoint, type MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
@@ -19,14 +20,17 @@ function Table({
   title,
   headings,
   children,
+  numeric = false,
 }: {
   title: string;
   headings: string[];
   children: ReactNode;
+  /** Right-aligns every column after the first (docs/ui-principles.md §4.3). */
+  numeric?: boolean;
 }) {
   return (
     <div className="table-shell mt-3" role="region" aria-label={title} tabIndex={0}>
-      <table className="data-table federation-table">
+      <table className={`data-table federation-table${numeric ? " numeric-columns" : ""}`}>
         <caption className="sr-only">{title}</caption>
         <thead>
           <tr>
@@ -44,7 +48,7 @@ function Table({
 }
 
 function Timestamp({ value }: { value: string }) {
-  return <time dateTime={value}>{new Date(value).toLocaleString()}</time>;
+  return <UtcTime value={value} />;
 }
 
 export function FederationPage({
@@ -210,6 +214,7 @@ export function FederationPage({
         ) : (
           <Table
             title="Local usage by incoming partner"
+            numeric
             headings={[
               "Partner",
               "Monitored instances",
@@ -242,7 +247,7 @@ export function FederationPage({
           Outgoing instances
         </h2>
         <p className="mt-1 text-sm text-zinc-600">
-          Lifecycle is recorded by Federation Manager. Remote resource measurements are unavailable.
+          Status is recorded by the federation registry. Remote resource measurements are unavailable.
         </p>
         {!inventory ? (
           <p className="mt-2 text-sm">Outgoing inventory unavailable.</p>
@@ -255,7 +260,7 @@ export function FederationPage({
         ) : (
           <Table
             title="Outgoing instances"
-            headings={["Service instance", "Partner", "Lifecycle", "Created", "Updated"]}
+            headings={["Instance", "Partner", "Status", "Created", "Updated"]}
           >
             {inventory.outgoing.map((row) => {
               const partner = partners.get(row.partner_op_id.toLowerCase());

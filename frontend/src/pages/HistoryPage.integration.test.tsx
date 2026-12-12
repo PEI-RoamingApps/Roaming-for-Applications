@@ -126,7 +126,7 @@ it("loads embedded operator history on demand and renders disconnected chart seg
     step_seconds: 30,
   });
   expect(ui.element.textContent).toContain("30-second resolution · 31 evaluation points");
-  const chart = ui.element.querySelector<SVGSVGElement>('svg[aria-label^="CPU usage in mCPU"]')!;
+  const chart = ui.element.querySelector<SVGSVGElement>('svg[aria-label^="CPU usage in vCPU"]')!;
   expect(chart).toBeTruthy();
   expect(
     chart.querySelector('[data-quality="provisional"] circle'),
@@ -157,17 +157,17 @@ it("loads embedded operator history on demand and renders disconnected chart seg
   expect(tableRegion.querySelector('th[scope="col"]')?.textContent).toBe("Evaluation time (UTC)");
   const data = [...tableRegion.querySelectorAll("tbody tr")];
   expect(data[0].textContent).toContain("No expected workloads");
-  expect(data[1].textContent).toContain("Verified0 mCPU");
-  expect(data[3].textContent).toContain("Incomplete coverageUnavailable1,234 mCPU");
+  expect(data[1].textContent).toContain("Verified0 vCPU");
+  expect(data[3].textContent).toContain("Incomplete coverageUnavailable1.2 vCPU");
   expect(data[4].textContent).toContain("Missing observation");
   const statistics = ui.element.querySelector(
     '[aria-label="Verified historical statistics table"]',
   );
-  expect(statistics?.textContent).toContain("4.5 mCPU");
-  expect(statistics?.textContent).not.toContain("1,234 mCPU");
+  expect(statistics?.textContent).toContain("0.0045 vCPU");
+  expect(statistics?.textContent).not.toContain("1.2 vCPU");
   expect(
     ui.element.querySelector('[aria-label="Provisional historical statistics table"]')?.textContent,
-  ).toContain("1,234 mCPU");
+  ).toContain("1.2 vCPU");
 });
 
 it("queries embedded zone history without fetching a second scope", async () => {
@@ -197,7 +197,7 @@ it("does not refetch fixed history on polling or visibility and manually refresh
   visibility.mockReturnValue("visible");
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(ui.calls(path)).toHaveLength(1);
-  expect(ui.element.textContent).not.toContain("Stale data");
+  expect(ui.element.textContent).not.toContain("Stale · Updated");
   await click(ui.element, "Refresh history");
   expect(ui.calls(path)).toHaveLength(2);
   expect(ui.calls(path)[1][0]).toBe(initialUrl);
@@ -221,11 +221,11 @@ it("cancels the previous range and ignores a late result while loading the selec
     first.resolve(Response.json(usageResponse(range(requestUrl(ui.calls(path)[0]))))),
   );
   expect(ui.element.textContent).toContain("Loading historical usage");
-  expect(ui.element.textContent).not.toContain("4.5 mCPU");
+  expect(ui.element.textContent).not.toContain("0.0045 vCPU");
   await act(async () =>
     next.resolve(Response.json(usageResponse(range(requestUrl(ui.calls(path)[1]))))),
   );
-  expect(ui.element.textContent).toContain("4.5 mCPU");
+  expect(ui.element.textContent).toContain("0.0045 vCPU");
 });
 
 it("switches between zone queries and cancels work when the zone leaves scope", async () => {
@@ -257,7 +257,7 @@ it("switches between zone queries and cancels work when the zone leaves scope", 
       ),
     );
   });
-  expect(ui.element.textContent).not.toContain("4.5 mCPU");
+  expect(ui.element.textContent).not.toContain("0.0045 vCPU");
 });
 
 it("uses only the comparison endpoint and renders signed changes and a zero-baseline gap", async () => {
@@ -275,12 +275,12 @@ it("uses only the comparison endpoint and renders signed changes and a zero-base
   expect(ui.element.textContent).toContain("242 evaluation points across both periods");
   const table = ui.element.querySelector('[aria-label="Verified period differences table"]')!;
   const rows = table.querySelectorAll("tbody tr");
-  expect(rows[0].textContent).toContain("Minimum0 mCPU2 mCPU2 mCPUUnavailable");
-  expect(rows[1].textContent).toContain("-2.5 mCPU-50%");
+  expect(rows[0].textContent).toContain("Minimum0 vCPU0.002 vCPU0.002 vCPUUnavailable");
+  expect(rows[1].textContent).toContain("−0.0025 vCPU-50%");
   expect(ui.element.textContent).toContain("Coverage is incomplete or unavailable for this metric");
   expect(
     ui.element.querySelector('[aria-label="Provisional period statistics table"]')?.textContent,
-  ).toContain("8 mCPU");
+  ).toContain("0.008 vCPU");
   await changeSelect(ui.element, "Comparison metric", "memory_bytes");
   expect(table.textContent).toContain("−1.5 B-100%");
   expect(ui.historicalCalls()).toHaveLength(2);
@@ -338,11 +338,11 @@ it("retains the same range on a transient failure, clears it on a conflict, and 
     (url) => Response.json(emptyHistory(range(url))),
   );
   await click(ui.element, "Refresh history");
-  expect(ui.element.textContent).toContain("Stale data");
-  expect(ui.element.textContent).toContain("4.5 mCPU");
+  expect(ui.element.textContent).toContain("Stale · Updated");
+  expect(ui.element.textContent).toContain("0.0045 vCPU");
   await click(ui.element, "Refresh history");
   expect(ui.element.textContent).toContain("The local operator identity is ambiguous.");
-  expect(ui.element.textContent).not.toContain("4.5 mCPU");
+  expect(ui.element.textContent).not.toContain("0.0045 vCPU");
   await click(ui.element, "Refresh history");
   expect(ui.element.textContent).toContain("Monitoring returned data in an unexpected format.");
   await click(ui.element, "Refresh history");
@@ -364,7 +364,7 @@ it("aborts a timed-out historical request and retries the same period only on de
   await click(ui.element, "Refresh history");
   expect(ui.calls(path)[1][0]).toBe(original[0]);
   await act(async () => pending.resolve(Response.json(emptyHistory(range(requestUrl(original))))));
-  expect(ui.element.textContent).toContain("4.5 mCPU");
+  expect(ui.element.textContent).toContain("0.0045 vCPU");
 });
 
 it("withholds operator history when provider identity is ambiguous", async () => {
@@ -387,7 +387,7 @@ it("invalidates visible history and revalidates the session on 401", async () =>
   await click(ui.element, "Refresh history");
   expect(ui.calls(sessionPath)).toHaveLength(2);
   expect(ui.element.textContent).toContain("Checking monitoring access");
-  expect(ui.element.textContent).not.toContain("4.5 mCPU");
+  expect(ui.element.textContent).not.toContain("0.0045 vCPU");
   await act(async () => verification.resolve(new Response(null, { status: 401 })));
   expect(ui.element.textContent).toContain("Sign in to OpenOP");
   expect(ui.historicalCalls()).toHaveLength(2);

@@ -1,13 +1,17 @@
 import type { MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
+import type { UsageStatus } from "../types/monitoringApi";
+import { DataStatus } from "./DataStatus";
 
 export function MonitoringStatus({
   label,
   endpoint,
+  usageStatus,
 }: {
   label: string;
   endpoint: MonitoringEndpoint<unknown>;
+  usageStatus?: UsageStatus | null;
 }) {
-  const { checking, loading, refreshing, data, stale, error, updatedAt } = endpoint;
+  const { checking, loading, data, error } = endpoint;
   return (
     <div className="mt-2 text-sm text-zinc-600">
       {checking ? (
@@ -20,20 +24,7 @@ export function MonitoringStatus({
           {error.message}
         </p>
       )}
-      {data !== null && (
-        <p className="text-xs">
-          {stale && <strong>Stale data · </strong>}
-          {refreshing && "Refreshing · "}
-          {updatedAt !== null && (
-            <>
-              Last successful {label} response{" "}
-              <time dateTime={new Date(updatedAt).toISOString()}>
-                {new Date(updatedAt).toLocaleString()}
-              </time>
-            </>
-          )}
-        </p>
-      )}
+      {data !== null && <DataStatus snapshot={endpoint} usageStatus={usageStatus} />}
     </div>
   );
 }

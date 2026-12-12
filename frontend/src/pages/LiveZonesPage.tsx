@@ -33,18 +33,19 @@ export function LiveZonesPage({ scope }: { scope: MonitoringEndpoint<MonitoringS
           </h1>
           {zones && (
             <p className="mt-2 text-sm text-zinc-600">
-              Total local zones {zones.length.toLocaleString()}
+              {zones.length.toLocaleString()} {zones.length === 1 ? "zone" : "zones"}
             </p>
           )}
           <MonitoringStatus label="zone scope" endpoint={scope} />
         </div>
         <button
           type="button"
-          className="primary-button"
+          className="secondary-button"
+          aria-label="Refresh zones"
           disabled={scope.checking || scope.loading || scope.refreshing}
           onClick={scope.refresh}
         >
-          Refresh zones
+          Refresh
         </button>
       </header>
 
@@ -68,7 +69,7 @@ export function LiveZonesPage({ scope }: { scope: MonitoringEndpoint<MonitoringS
                   />
                 </label>
                 <label>
-                  Lifecycle state
+                  Status
                   <select value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
                     <option value="">All states</option>
                     {lifecycle && !states.includes(lifecycle) && (
@@ -123,7 +124,7 @@ export function LiveZonesPage({ scope }: { scope: MonitoringEndpoint<MonitoringS
                         </details>
                       </div>
                       <p className="text-sm text-zinc-600">
-                        Lifecycle <span className="font-medium capitalize text-zinc-900">{zone.state}</span>
+                        Status <span className="font-medium capitalize text-zinc-900">{zone.state}</span>
                       </p>
                       <div>
                         <h4 className="mb-1 text-xs font-medium text-zinc-600">Associated domains</h4>

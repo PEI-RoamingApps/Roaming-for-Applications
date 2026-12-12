@@ -13,7 +13,7 @@ import type { HistoricalUsage } from "../types/monitoringApi";
 const charts: { title: string; metrics: HistoricalMetric[] }[] = [
   { title: "CPU usage", metrics: ["cpu_millicores"] },
   { title: "Memory usage", metrics: ["memory_bytes"] },
-  { title: "Ephemeral storage used", metrics: ["ephemeral_storage_used_bytes"] },
+  { title: "Temporary storage", metrics: ["ephemeral_storage_used_bytes"] },
   {
     title: "Network rates",
     metrics: ["network_rx_bytes_per_second", "network_tx_bytes_per_second"],
@@ -42,7 +42,7 @@ function segments(values: (number | null)[]) {
 }
 
 function chartScale(maximum: number, metric: HistoricalMetric) {
-  if (metric === "cpu_millicores") return { unit: "mCPU", divisor: 1 };
+  if (metric === "cpu_millicores") return { unit: "vCPU", divisor: 1000 };
   const suffix = metric.endsWith("_per_second") ? "/s" : "";
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   let exponent = 0;
@@ -372,8 +372,8 @@ function HistoryDataTable({ grid }: { grid: Grid }) {
                     <time dateTime={iso}>{historyTime(time)}</time>
                   </th>
                   <td>{reading.quality}</td>
-                  <td>{formatHistoricalValue(metric, reading.verified)}</td>
-                  <td>{formatHistoricalValue(metric, reading.provisional)}</td>
+                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.verified)}</td>
+                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.provisional)}</td>
                   <td>
                     {coverage
                       ? `${coverage.complete_workloads}/${coverage.expected_workloads} complete · ${coverage.measured_workloads} measured`

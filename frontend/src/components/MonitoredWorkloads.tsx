@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { UtcTime } from "./UtcTime";
 import {
   compareVerifiedUsage,
   inventoryMetricKeys,
@@ -18,7 +19,7 @@ const origins: Record<WorkloadOrigin, string> = {
 const reasons: Partial<Record<string, string>> = {
   ambiguous_workload_identity: "Ambiguous workload identity. Excluded from operator totals.",
   workload_identity_unavailable: "Workload identity unavailable.",
-  control_path_unavailable: "Monitoring control path unavailable.",
+  control_path_unavailable: "Cluster unavailable.",
   adapter_does_not_support_metrics: "The adapter does not report metrics.",
   collection_failed: "Measurement collection failed.",
   prometheus_collection_failed: "Prometheus collection failed.",
@@ -37,7 +38,7 @@ function labelReason(reason: string) {
 function MeasurementTime({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      {label} <time dateTime={value}>{new Date(value).toLocaleString()}</time>
+      {label} <UtcTime value={value} />
     </div>
   );
 }
@@ -262,7 +263,7 @@ export function MonitoredWorkloads({ workloads }: { workloads: CurrentWorkload[]
                     <th scope="col">Sample status and time</th>
                     <th scope="col">CPU sample</th>
                     <th scope="col">Memory sample</th>
-                    <th scope="col">Ephemeral storage sample</th>
+                    <th scope="col">Temporary storage sample</th>
                   </tr>
                 </thead>
                 <tbody>

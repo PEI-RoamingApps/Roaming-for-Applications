@@ -2,7 +2,10 @@ import { monitoringApi } from "./monitoringApi";
 import { parseCurrentUsage, parseMonitoringScope, parseNodeUsage } from "./monitoringValidation";
 import type { CurrentUsage, MonitoringScope, NodeUsage } from "../types/monitoringApi";
 
-const resourceNumber = new Intl.NumberFormat("en", { maximumSignificantDigits: 5 });
+// Display units follow docs/ui-principles.md §4.1: vCPU and IEC bytes with one decimal place.
+const resourceNumber = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+const fractionalCpu = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+const tinyCpu = new Intl.NumberFormat("en", { maximumSignificantDigits: 2 });
 
 export const loadScope = async (signal: AbortSignal): Promise<MonitoringScope> =>
   parseMonitoringScope(await monitoringApi.listZones({ signal }));
@@ -91,7 +94,7 @@ export function nodeAllocationEstimate(node: NodeUsage, resource: "cpu" | "memor
 const defaultPressureThresholds = { elevated: 80, high: 90 };
 const configuredElevated = Number(import.meta.env.VITE_MONITORING_PRESSURE_ELEVATED);
 const configuredHigh = Number(import.meta.env.VITE_MONITORING_PRESSURE_HIGH);
-const pressureThresholds =
+export const pressureThresholds =
   configuredElevated > 0 && configuredHigh > configuredElevated && configuredHigh <= 100
     ? { elevated: configuredElevated, high: configuredHigh }
     : defaultPressureThresholds;
@@ -129,7 +132,13 @@ export function verifiedMetric(usage: CurrentUsage | null, key: string): number 
 }
 
 export function formatCpu(millicores: number | null): string {
-  return millicores === null ? "Unavailable" : `${resourceNumber.format(millicores)} mCPU`;
+  if (millicores === null) return "Unavailable";
+  const vcpu = millicores / 1000;
+  const magnitude = Math.abs(vcpu);
+  // Keep measured non-zero readings distinguishable from a reported zero.
+  const format =
+    magnitude > 0 && magnitude < 0.01 ? tinyCpu : magnitude < 1 ? fractionalCpu : resourceNumber;
+  return `${format.format(vcpu)} vCPU`;
 }
 
 export function formatBytes(bytes: number | null): string {
