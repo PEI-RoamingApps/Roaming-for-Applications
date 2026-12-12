@@ -36,16 +36,41 @@ it('matches only the nine monitoring paths and the exact session path', () => {
 })
 
 it('restricts methods, cookies, caching and upstream destinations', () => {
-  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(2)
-  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(2)
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(2)
-  expect(config.match(/proxy_cache off/g)).toHaveLength(2)
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(2)
+  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(3)
+  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(4)
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(4)
+  expect(config.match(/proxy_cache off/g)).toHaveLength(4)
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(4)
   expect(config).toContain('access_log off;')
   expect(config).toContain('server portal.oop.svc.cluster.local:80;')
   expect(config).toContain('proxy_pass http://portal_backend$uri$is_args$args;')
   expect(config).not.toContain('$request_uri')
-  expect(config).not.toContain('proxy_set_header Host $http_host')
   expect(config).toContain('location = /api { return 404; }')
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(2)
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(4)
+})
+
+it('opens only federation status, history and renewal, with renewal as the single write', () => {
+  const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)]
+    .map(([, expression, body]) => ({ path: new RegExp(expression), body }))
+  expect(locations).toHaveLength(3)
+  const partners = '/api/oeg/platform/v1/federation/partners'
+  const federations = `${partners}/${zone}/federations`
+  const match = (path: string) => locations.filter(item => item.path.test(path))
+
+  for (const path of [partners, federations, `${federations}/fed-ctx-1/history`]) {
+    expect(match(path)).toHaveLength(1)
+    expect(match(path)[0].body).toContain('$request_method != GET')
+  }
+  const renew = match(`${federations}/fed-ctx-1/renew`)
+  expect(renew).toHaveLength(1)
+  expect(renew[0].body).toContain('$request_method != POST')
+  // Only the write keeps the port in Host: the Portal compares it with Origin.
+  expect(locations.filter(item => item.body.includes('proxy_set_header Host $http_host;'))).toEqual(renew)
+  expect(config).not.toContain('proxy_set_header Origin')
+
+  for (const path of [
+    `${partners}/`, `${partners}/${zone}`, `${partners}/all/federations`, `${federations}/fed-ctx-1`,
+    `${federations}/fed-ctx-1/zones`, `${federations}/fed-ctx-1/renew/extra`, `${federations}/../renew`,
+    '/api/oeg/platform/v1/federation/identity', '/api/oeg/platform/v1/federation/agreements',
+  ]) expect(match(path)).toHaveLength(0)
 })
