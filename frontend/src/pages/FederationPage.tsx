@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { UtcTime } from "../components/UtcTime";
 import { FederationIndicators } from "../components/FederationIndicators";
+import { FederationStatusLabel, HealthCheckLabel } from "../components/FederationStatusLabel";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useMonitoringEndpoint, type MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
 import {
@@ -13,6 +14,7 @@ import {
   federationPartners,
   summarizeIncomingFederation,
 } from "../lib/federationMonitoring";
+import type { PartnerFederation } from "../lib/federationApi";
 import { formatBytes, formatCpu, isAmbiguousScope, loadOperatorUsage } from "../lib/liveMonitoring";
 import type { FederationMonitoringInventory, MonitoringScope } from "../types/monitoringApi";
 
@@ -54,9 +56,11 @@ function Timestamp({ value }: { value: string }) {
 export function FederationPage({
   scope,
   federation,
+  states,
 }: {
   scope: MonitoringEndpoint<MonitoringScope>;
   federation: MonitoringEndpoint<FederationMonitoringInventory>;
+  states: MonitoringEndpoint<PartnerFederation[]>;
 }) {
   const providerId = isAmbiguousScope(scope.data) ? undefined : scope.data?.provider_id;
   const usage = useMonitoringEndpoint(
@@ -67,6 +71,10 @@ export function FederationPage({
     providerId && usage.data?.dimension_id === providerId && !usage.error ? usage.data : null;
   const inventory = federation.error ? null : federation.data;
   const partners = federationPartners(inventory);
+  const federations = new Map(states.data?.map((item) => [item.partner.id.toLowerCase(), item]));
+  // The federation status read lists the same registry, so it stands in when the inventory fails.
+  const registry = inventory?.partners ?? states.data?.map((item) => item.partner) ?? null;
+  const registryComplete = inventory?.partners_complete ?? true;
   const incoming = local && summarizeIncomingFederation(local, inventory);
   const incomingCount = incoming
     ? federationCount(incoming.incoming.length, incoming.unknown.length === 0)
@@ -80,18 +88,19 @@ export function FederationPage({
             Federation Monitoring
           </h1>
           <p className="mt-1.5 text-sm text-zinc-600">
-            Partner registry, locally monitored incoming deployments, and recorded outgoing
+            Partner registry and federation status, locally monitored incoming deployments, and recorded outgoing
             instances.
           </p>
         </div>
         <button
           type="button"
           className="primary-button"
-          disabled={scope.checking || federation.checking || usage.checking}
+          disabled={scope.checking || federation.checking || usage.checking || states.checking}
           onClick={() => {
             scope.refresh();
             federation.refresh();
             usage.refresh();
+            states.refresh();
           }}
         >
           Refresh
@@ -109,20 +118,25 @@ export function FederationPage({
         <h2 id="partners-title" className="section-title">
           Registered partners
         </h2>
-        {!inventory ? (
+        <MonitoringStatus label="federation status" endpoint={states} />
+        {!registry ? (
           <p className="mt-2 text-sm">Partner registry unavailable.</p>
-        ) : inventory.partners.length === 0 ? (
+        ) : registry.length === 0 ? (
           <p className="mt-2 text-sm">
-            {inventory.partners_complete
+            {registryComplete
               ? "No registered partners."
               : "No partners in the partial registry view."}
           </p>
         ) : (
-          <Table title="Registered partners" headings={["Partner", "MCC/MNC", "Registry status"]}>
-            {inventory.partners.map((partner) => (
+          <Table title="Registered partners" headings={["Partner", "MCC/MNC", "Registry status", "Federation", "Last health check"]}>
+            {registry.map((partner) => {
+              const state = federations.get(partner.id.toLowerCase());
+              return (
               <tr key={partner.id}>
                 <th scope="row">
-                  {partner.name || "Name unavailable"}
+                  <a className="text-link" href={`#/federation/${partner.id}`}>
+                    {partner.name || "Name unavailable"}
+                  </a>
                   <details className="identifier-disclosure">
                     <summary>Partner ID</summary>
                     <code>{partner.id}</code>
@@ -130,8 +144,11 @@ export function FederationPage({
                 </th>
                 <td>{partner.mcc_mnc}</td>
                 <td className="capitalize">{partner.status}</td>
+                <td>{state ? <FederationStatusLabel status={state.status} /> : "Unavailable"}</td>
+                <td>{state ? <HealthCheckLabel federation={state} /> : "Unavailable"}</td>
               </tr>
-            ))}
+              );
+            })}
           </Table>
         )}
       </section>

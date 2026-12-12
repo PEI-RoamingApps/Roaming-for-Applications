@@ -607,6 +607,9 @@
   .data-status-ok { color: #047857; }
   .data-status-warning { color: #92400e; }
   .data-status-neutral { color: #52525b; }
+  .data-status-error { color: #b91c1c; }
+  .status-label { font-weight: 550; white-space: nowrap; }
+  .text-link { color: #244ac9; text-decoration: underline; text-decoration-color: #9baee8; text-underline-offset: .2em; }
 
   .capacity-summary {
     display: grid;

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Sidebar, type Route } from './components/Sidebar'
 import { useOperatorSession } from './components/SessionGuard'
 import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
+import { loadPartnerFederations } from './lib/federationApi'
 import { loadFederationInventory } from './lib/federationMonitoring'
 import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
 import { OverviewPage } from './pages/OverviewPage'
@@ -9,6 +10,7 @@ import { LiveZonesPage } from './pages/LiveZonesPage'
 import { LiveZoneDetailsRoute } from './pages/LiveZoneDetailsPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { FederationPage } from './pages/FederationPage'
+import { FederationPartnerPage } from './pages/FederationPartnerPage'
 
 const routes: Route[] = ['overview', 'zones', 'federation', 'history']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
@@ -18,6 +20,7 @@ const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DE
 function routeFor(fragment: string): Route {
   if (fragment === 'zones' || fragment.startsWith('zones/')) return 'zones'
   if (fragment.startsWith('history/')) return 'history'
+  if (fragment.startsWith('federation/')) return 'federation'
   return routes.find(route => route === fragment) ?? 'overview'
 }
 
@@ -45,6 +48,8 @@ export default function App() {
     providerId && (route === 'overview' || route === 'federation') ? `federation:${providerId}` : null,
     signal => loadFederationInventory(providerId!, signal),
   )
+  const partnerId = fragment.startsWith('federation/') ? fragment.slice('federation/'.length) : ''
+  const partnerFederations = useMonitoringEndpoint(route === 'federation' ? 'partner-federations' : null, loadPartnerFederations)
   const zoneId = fragment.startsWith('zones/') ? fragment.slice('zones/'.length) : ''
   const historyZoneId = fragment.startsWith('history/') ? fragment.slice('history/'.length) : ''
   const liveZone = !DemoZonesRoute && zoneId ? scope.data?.zones.find(item => item.id.toLowerCase() === zoneId) : undefined
@@ -103,8 +108,10 @@ export default function App() {
         <div className="mx-auto max-w-[1460px]">
           {route === 'overview' ? (
             <OverviewPage scope={scope} federation={federation} />
+          ) : partnerId ? (
+            <FederationPartnerPage key={partnerId} partnerId={partnerId} states={partnerFederations} />
           ) : route === 'federation' ? (
-            <FederationPage scope={scope} federation={federation} />
+            <FederationPage scope={scope} federation={federation} states={partnerFederations} />
           ) : route === 'history' ? (
             <HistoryPage scope={scope} zoneId={historyZoneId} />
           ) : (

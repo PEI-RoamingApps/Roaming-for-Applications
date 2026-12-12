@@ -23,14 +23,14 @@ The dashboard connects resource readings to OpenOP’s monitoring scope, service
 - **Overview** provides provider-level resource usage, local application and workload inventories, and federation indicators. Operators can search and filter the inventories and inspect supporting identifiers.
 - **Zones** lets operators find a local Availability Zone by name or UUID, inspect verified workload usage, and select a control path to see per-node measurements and capacity.
 - **History** supports operator and local-zone usage over preset or custom UTC ranges, equal-duration period comparisons, and underlying data tables for chart readings.
-- **Federation** shows the partner registry, confirmed incoming deployments monitored locally, and recorded outgoing deployment lifecycle..
+- **Federation** shows the partner registry, confirmed incoming deployments monitored locally, and recorded outgoing deployment lifecycle. Each partner page shows the federation's status, last health check and status history, and lets the operator renew it.
 
 ## Capabilities and Constraints
 
 - The dashboard uses the Portal session and a same-origin monitoring API proxy. The Portal manages authentication tokens server-side, and OEG authorizes monitoring requests. Preserve session revalidation and the clearing of protected data when access is lost.
 - Provider and zone totals depend on verified coverage for each metric. Preserve measured zero, stale readings, provisional values, gaps, unresolved attribution, and unavailable data as distinct states. Keep important warnings, coverage counts, and measurement timestamps available where they affect interpretation.
 - Node capacity is reported per node for the selected control path, which can serve multiple zones. Keep measured usage, capacity, allocatable resources, Pod requests and limits, and federation agreement terms distinct so operators can interpret each within its reported scope.
-- Federation data covers registry and lifecycle records plus attributable local consumption. Partner connectivity and remote resource measurements are unavailable. Historical coverage depends on source telemetry retention and upstream query budgets.
+- Federation data covers registry and lifecycle records plus attributable local consumption. Federation status and health checks come from the Federation Manager. Remote resource measurements are unavailable. Historical coverage depends on source telemetry retention and upstream query budgets.
 
 ## Brand Commitments
 

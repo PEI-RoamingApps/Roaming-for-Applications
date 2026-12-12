@@ -66,7 +66,9 @@ export function FederationIndicators({
         ))}
       </dl>
       <p className="mt-2 text-xs text-zinc-600">
-        Partner status is recorded by the registry. Network connectivity is unverified.
+        {overview
+          ? "Partner status is recorded by the registry. Open Federation for each partner's federation status."
+          : "Counts come from the registry. Federation status and health checks are listed per partner below."}
       </p>
     </section>
   );
