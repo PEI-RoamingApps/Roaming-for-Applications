@@ -32,9 +32,15 @@ it('allows a flat Portal response with the operator role', async () => {
   })
 })
 
-it('denies a flat Portal response without the operator role', async () => {
+it('lets a developer in, with operator taking precedence', async () => {
   fetchMock.mockResolvedValueOnce(Response.json(developer))
-  await expect(getSession()).resolves.toEqual({ kind: 'access-denied', user: developer })
+  await expect(getSession()).resolves.toEqual({ kind: 'developer', user: developer })
+})
+
+it('denies a flat Portal response without either role', async () => {
+  const other = { ...developer, roles: ['offline_access'] }
+  fetchMock.mockResolvedValueOnce(Response.json(other))
+  await expect(getSession()).resolves.toEqual({ kind: 'access-denied', user: other })
 })
 
 it('accepts nullable identity fields and string products from CurrentUser', async () => {
@@ -199,7 +205,7 @@ it('checks on page visibility, pageshow, and the expiry interval without concurr
   expect(states.at(-1)).toMatchObject({ kind: 'operator' })
   page.dispatchEvent(new Event('visibilitychange'))
   await flushSession()
-  expect(states.at(-1)).toMatchObject({ kind: 'access-denied' })
+  expect(states.at(-1)).toMatchObject({ kind: 'developer' })
   browser.dispatchEvent(new Event('pageshow'))
   await flushSession()
   vi.advanceTimersByTime(60_000)

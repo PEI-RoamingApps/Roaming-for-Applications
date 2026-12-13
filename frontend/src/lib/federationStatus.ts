@@ -1,9 +1,9 @@
 import type { FederationHealthCheck, FederationStatus } from "../types/federationApi";
+import type { StatusTone } from "../components/StatusLabel";
 import { problemCode, type PartnerFederation } from "./federationApi";
 import { MonitoringApiError } from "./monitoringApi";
 import { classifyMonitoringError } from "./monitoringError";
 
-export type StatusTone = "ok" | "warning" | "error" | "neutral";
 type Presentation = { label: string; tone: StatusTone };
 
 export const federationStatuses: Record<PartnerFederation["status"], Presentation> = {

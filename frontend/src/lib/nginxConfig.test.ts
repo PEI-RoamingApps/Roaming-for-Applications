@@ -36,28 +36,35 @@ it('matches only the nine monitoring paths and the exact session path', () => {
 })
 
 it('restricts methods, cookies, caching and upstream destinations', () => {
-  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(3)
-  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(4)
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(4)
-  expect(config.match(/proxy_cache off/g)).toHaveLength(4)
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(4)
+  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(4)
+  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(5)
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(5)
+  expect(config.match(/proxy_cache off/g)).toHaveLength(5)
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(5)
   expect(config).toContain('access_log off;')
   expect(config).toContain('server portal.oop.svc.cluster.local:80;')
   expect(config).toContain('proxy_pass http://portal_backend$uri$is_args$args;')
   expect(config).not.toContain('$request_uri')
   expect(config).toContain('location = /api { return 404; }')
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(4)
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(5)
 })
 
-it('opens only federation status, history and renewal, with renewal as the single write', () => {
+it('opens only the developer reads, federation status, history and renewal, with renewal as the single write', () => {
   const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)]
     .map(([, expression, body]) => ({ path: new RegExp(expression), body }))
-  expect(locations).toHaveLength(3)
+  expect(locations).toHaveLength(4)
+  const applications = '/api/oeg/edge-application-management/v0.1alpha1'
+  const developer = '/api/oeg/platform/v1/developer'
   const partners = '/api/oeg/platform/v1/federation/partners'
   const federations = `${partners}/${zone}/federations`
   const match = (path: string) => locations.filter(item => item.path.test(path))
 
-  for (const path of [partners, federations, `${federations}/fed-ctx-1/history`]) {
+  for (const path of [
+    partners, federations, `${federations}/fed-ctx-1/history`,
+    `${applications}/apps`, `${applications}/appinstances`, `${applications}/deployments`,
+    `${applications}/edge-cloud-zones`, `${developer}/alerts`, `${developer}/operations`,
+    `${developer}/applications/${zone}/resource-usage`, `${developer}/applications/${zone}/resource-usage/history`,
+  ]) {
     expect(match(path)).toHaveLength(1)
     expect(match(path)[0].body).toContain('$request_method != GET')
   }
@@ -71,6 +78,11 @@ it('opens only federation status, history and renewal, with renewal as the singl
   for (const path of [
     `${partners}/`, `${partners}/${zone}`, `${partners}/all/federations`, `${federations}/fed-ctx-1`,
     `${federations}/fed-ctx-1/zones`, `${federations}/fed-ctx-1/renew/extra`, `${federations}/../renew`,
+    `${applications}/apps/${zone}`, `${applications}/clusters`, `${developer}/other`,
+    `${developer}/applications/all/resource-usage`, `${developer}/applications/${zone}/resource-usage/`,
+    `${developer}/applications/${zone}/resource-usage/history/comparison`,
+    `${developer}/applications/${zone}/resource-usage/history/extra`,
+    '/api/oeg/edge-application-management/v0x1alpha1/apps',
     '/api/oeg/platform/v1/federation/identity', '/api/oeg/platform/v1/federation/agreements',
   ]) expect(match(path)).toHaveLength(0)
 })
