@@ -23,7 +23,7 @@ The dashboard connects resource readings to OpenOP’s monitoring scope, service
 - **Overview** provides provider-level resource usage, local application and workload inventories, and federation indicators. Operators can search and filter the inventories and inspect supporting identifiers.
 - **Zones** lets operators find a local Availability Zone by name or UUID, inspect verified workload usage, and select a control path to see per-node measurements and capacity.
 - **History** supports operator and local-zone usage over preset or custom UTC ranges, equal-duration period comparisons, and underlying data tables for chart readings.
-- **Federation** shows the partner registry, confirmed incoming deployments monitored locally, and recorded outgoing deployment lifecycle. Each partner page shows the federation's status, last health check and status history, and lets the operator renew it.
+- **Federation** shows the partner registry, confirmed incoming deployments monitored locally, and recorded outgoing deployment lifecycle. Each partner page shows the federation's status, when its term ends, last health check and status history, and lets the operator renew it.
 - **Applications** (developers) shows the signed-in developer's applications, instances, failures and recent operations on every operator they run on. Application details compare current CPU and memory and historical readings across authorized instances, with explicit gaps for unavailable telemetry.
 
 ## Capabilities and Constraints

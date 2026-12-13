@@ -105,13 +105,40 @@ const federations = (partnerId: string) => `/${encodeURIComponent(partnerId)}/fe
 const federation = (partnerId: string, id: string) =>
   `${federations(partnerId)}/${encodeURIComponent(id)}`;
 
-/** Null when none is available: FM's lookup skips a federation in any other status. */
-async function findAvailable(partnerId: string, signal: AbortSignal): Promise<string | null> {
+type FederationContext = {
+  id: string;
+  /** Null from an FM that only answers for an available federation. */
+  status: FederationStatus | null;
+  renewedAt: string | null;
+  expiresAt: string | null;
+};
+
+function optionalTimestamp(value: unknown, name: string): string | null {
+  if (value === undefined || value === null) return null;
+  awareTimestamp(value, name);
+  return value as string;
+}
+
+export function parseFederationContext(value: unknown): FederationContext {
+  const body = object(value, "federation context");
+  if (typeof body.FederationContextId !== "string" || !contextId.test(body.FederationContextId))
+    throw new MonitoringValidationError("FederationContextId");
+  if (body.status !== undefined) oneOf(body.status, statuses, "federation.status");
+  return {
+    id: body.FederationContextId,
+    status: (body.status as FederationStatus | undefined) ?? null,
+    renewedAt: optionalTimestamp(body.federationRenewalDate, "federationRenewalDate"),
+    expiresAt: optionalTimestamp(body.federationExpiryDate, "federationExpiryDate"),
+  };
+}
+
+/** The partner's latest federation, or null when there has never been one. */
+async function findContext(
+  partnerId: string,
+  signal: AbortSignal,
+): Promise<FederationContext | null> {
   try {
-    const body = object(await request("GET", federations(partnerId), signal), "federation context");
-    if (typeof body.FederationContextId !== "string" || !contextId.test(body.FederationContextId))
-      throw new MonitoringValidationError("FederationContextId");
-    return body.FederationContextId;
+    return parseFederationContext(await request("GET", federations(partnerId), signal));
   } catch (error) {
     if (problemCode(error) === "federation-context-unknown") return null;
     throw error;
@@ -122,6 +149,10 @@ export type PartnerFederation = {
   partner: FederationPartner;
   contextId: string | null;
   status: FederationStatus | "not-federated" | "unknown";
+  /** When the current term was renewed; null if never renewed or not reported. */
+  renewedAt: string | null;
+  /** End of the current term; null when the partner has not supplied it. */
+  expiresAt: string | null;
   /** Oldest first; null when it could not be loaded. */
   history: FederationStatusChange[] | null;
 };
@@ -138,26 +169,27 @@ async function loadPartner(
     if (signal.aborted || refusesAccess(error)) throw error;
     return undefined;
   };
-  const available = await findAvailable(partner.id, signal).catch(failed);
-  // The latest health check names the federation it was made on, whatever its status.
-  const id = available ?? partner.connectivity?.federation_context_id ?? null;
+  const context = await findContext(partner.id, signal).catch(failed);
+  // An older FM finds only an available federation; the latest health check names the
+  // federation it was made on, whatever its status.
+  const id = context?.id ?? partner.connectivity?.federation_context_id ?? null;
+  const dates = { renewedAt: context?.renewedAt ?? null, expiresAt: context?.expiresAt ?? null };
   if (!id)
     return {
       partner,
       contextId: null,
-      status: available === null ? "not-federated" : "unknown",
+      status: context === null ? "not-federated" : "unknown",
+      ...dates,
       history: null,
     };
   const history =
     (await request("GET", `${federation(partner.id, id)}/history`, signal)
       .then(parseStatusHistory)
       .catch(failed)) ?? null;
-  return {
-    partner,
-    contextId: id,
-    status: available ? "available" : (history?.at(-1)?.new_status ?? "unknown"),
-    history,
-  };
+  const status = context
+    ? (context.status ?? "available")
+    : (history?.at(-1)?.new_status ?? "unknown");
+  return { partner, contextId: id, status, ...dates, history };
 }
 
 export async function loadPartnerFederations(signal: AbortSignal): Promise<PartnerFederation[]> {
