@@ -68,6 +68,22 @@ export const changeSource = (source: string) => changeSources[source] ?? source;
 const date = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" });
 export const formatUtcDate = (value: string) => date.format(new Date(value));
 
+const DAY_MS = 86_400_000;
+/** From this many days before expiry the operator is warned to renew. */
+export const EXPIRY_WARNING_DAYS = 14;
+
+/** How the end of a federation's term reads, and how urgent it is. */
+export function expiryPresentation(
+  expiresAt: string,
+  now: number = Date.now(),
+): { note: string; tone: StatusTone } {
+  const remaining = new Date(expiresAt).getTime() - now;
+  if (remaining <= 0) return { note: "Expired", tone: "error" };
+  const days = Math.ceil(remaining / DAY_MS);
+  const note = days === 1 ? "Expires within a day" : `Expires in ${days} days`;
+  return { note, tone: days <= EXPIRY_WARNING_DAYS ? "warning" : "ok" };
+}
+
 export function renewalFailure(error: unknown, partnerName: string): string {
   switch (problemCode(error)) {
     case "federation-renewal-not-allowed":

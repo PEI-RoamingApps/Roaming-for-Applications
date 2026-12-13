@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import { UtcTime } from "../components/UtcTime";
 import { FederationIndicators } from "../components/FederationIndicators";
-import { FederationStatusLabel, HealthCheckLabel } from "../components/FederationStatusLabel";
+import {
+  ExpiryLabel,
+  FederationStatusLabel,
+  HealthCheckLabel,
+} from "../components/FederationStatusLabel";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useMonitoringEndpoint, type MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
 import {
@@ -84,12 +88,10 @@ export function FederationPage({
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">
-            Federation Monitoring
-          </h1>
+          <h1 className="page-title">Federation Monitoring</h1>
           <p className="mt-1.5 text-sm text-zinc-600">
-            Partner registry and federation status, locally monitored incoming deployments, and recorded outgoing
-            instances.
+            Partner registry and federation status, locally monitored incoming deployments, and
+            recorded outgoing instances.
           </p>
         </div>
         <button
@@ -128,25 +130,36 @@ export function FederationPage({
               : "No partners in the partial registry view."}
           </p>
         ) : (
-          <Table title="Registered partners" headings={["Partner", "MCC/MNC", "Registry status", "Federation", "Last health check"]}>
+          <Table
+            title="Registered partners"
+            headings={[
+              "Partner",
+              "MCC/MNC",
+              "Registry status",
+              "Federation",
+              "Valid until",
+              "Last health check",
+            ]}
+          >
             {registry.map((partner) => {
               const state = federations.get(partner.id.toLowerCase());
               return (
-              <tr key={partner.id}>
-                <th scope="row">
-                  <a className="text-link" href={`#/federation/${partner.id}`}>
-                    {partner.name || "Name unavailable"}
-                  </a>
-                  <details className="identifier-disclosure">
-                    <summary>Partner ID</summary>
-                    <code>{partner.id}</code>
-                  </details>
-                </th>
-                <td>{partner.mcc_mnc}</td>
-                <td className="capitalize">{partner.status}</td>
-                <td>{state ? <FederationStatusLabel status={state.status} /> : "Unavailable"}</td>
-                <td>{state ? <HealthCheckLabel federation={state} /> : "Unavailable"}</td>
-              </tr>
+                <tr key={partner.id}>
+                  <th scope="row">
+                    <a className="text-link" href={`#/federation/${partner.id}`}>
+                      {partner.name || "Name unavailable"}
+                    </a>
+                    <details className="identifier-disclosure">
+                      <summary>Partner ID</summary>
+                      <code>{partner.id}</code>
+                    </details>
+                  </th>
+                  <td>{partner.mcc_mnc}</td>
+                  <td className="capitalize">{partner.status}</td>
+                  <td>{state ? <FederationStatusLabel status={state.status} /> : "Unavailable"}</td>
+                  <td>{state ? <ExpiryLabel federation={state} /> : "Unavailable"}</td>
+                  <td>{state ? <HealthCheckLabel federation={state} /> : "Unavailable"}</td>
+                </tr>
               );
             })}
           </Table>
@@ -264,7 +277,8 @@ export function FederationPage({
           Outgoing instances
         </h2>
         <p className="mt-1 text-sm text-zinc-600">
-          Status is recorded by the federation registry. Remote resource measurements are unavailable.
+          Status is recorded by the federation registry. Remote resource measurements are
+          unavailable.
         </p>
         {!inventory ? (
           <p className="mt-2 text-sm">Outgoing inventory unavailable.</p>
@@ -293,17 +307,17 @@ export function FederationPage({
                     </details>
                   </th>
                   <td>
-                    {partner
-                      ? partner.name || partner.mcc_mnc
-                      : (
-                        <>
-                          Unresolved partner
-                          <details className="identifier-disclosure">
-                            <summary>Partner ID</summary>
-                            <code>{row.partner_op_id}</code>
-                          </details>
-                        </>
-                      )}
+                    {partner ? (
+                      partner.name || partner.mcc_mnc
+                    ) : (
+                      <>
+                        Unresolved partner
+                        <details className="identifier-disclosure">
+                          <summary>Partner ID</summary>
+                          <code>{row.partner_op_id}</code>
+                        </details>
+                      </>
+                    )}
                   </td>
                   <td className="capitalize">{row.state}</td>
                   <td>

@@ -32,6 +32,8 @@ type Backend = {
   partner?: Record<string, unknown>;
   connectivity?: Record<string, unknown> | null;
   inventoryDown?: boolean;
+  /** The context read of an FM that reports any status and the term's dates. */
+  context?: Record<string, unknown>;
   renew?: () => Response | Promise<Response>;
 };
 
@@ -78,6 +80,8 @@ async function start(backend: Backend, route = `federation/${partnerId}`) {
       case `GET ${prefix}/federation/partners`:
         return Response.json([partner()]);
       case `GET ${federations}`:
+        if (backend.context)
+          return Response.json({ FederationContextId: "fed-ctx-1", ...backend.context });
         return backend.status === "available"
           ? Response.json({ FederationContextId: "fed-ctx-1" })
           : problem(404, "federation-context-unknown", "No federation.");
@@ -215,4 +219,54 @@ it("does not offer renewal when the partner registration is not active", async (
   });
   expect(button("Renew federation")?.disabled).toBe(true);
   expect(element.textContent).toContain("Renewing needs it active");
+});
+
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+it("shows the end of the term and warns when it is close", async () => {
+  const { element } = await start({
+    status: "available",
+    context: {
+      status: "available",
+      federationRenewalDate: "2026-12-12T10:00:00Z",
+      federationExpiryDate: inDays(5),
+    },
+  });
+  const summary = element.querySelector(".metric-summary")?.textContent ?? "";
+  expect(summary).toContain("Valid until");
+  expect(summary).toContain("Expires in 5 days");
+  expect(summary).toContain("Last renewed");
+  expect(element.querySelector(".metric-summary .status-label")).not.toBeNull();
+});
+
+it("reads the status of a federation that is no longer available from FM directly", async () => {
+  const { element } = await start(
+    {
+      status: "available",
+      history: [change(1, null, "available", "creation")],
+      context: { status: "not_available", federationExpiryDate: inDays(-1) },
+    },
+    "federation",
+  );
+  const registry = element.querySelector('[aria-label="Registered partners"]')?.textContent;
+  expect(registry).toContain("Not available");
+  expect(registry).toContain("Expired");
+});
+
+it("says when the partner has not reported the expiry date", async () => {
+  const { element } = await start({ status: "available", context: { status: "available" } });
+  expect(element.querySelector(".metric-summary")?.textContent).toContain("Not reported");
+});
+
+it("falls back to the status history when the context cannot be read", async () => {
+  const { element } = await start(
+    {
+      status: "locked",
+      context: { status: "sideways", federationExpiryDate: inDays(30) },
+    },
+    "federation",
+  );
+  const registry = element.querySelector('[aria-label="Registered partners"]')?.textContent;
+  expect(registry).toContain("Locked");
+  expect(registry).not.toContain("Expires in");
 });

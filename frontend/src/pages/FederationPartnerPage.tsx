@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { FederationRenewal } from "../components/FederationRenewal";
-import { FederationStatusLabel, HealthCheckLabel } from "../components/FederationStatusLabel";
+import {
+  ExpiryLabel,
+  FederationStatusLabel,
+  HealthCheckLabel,
+} from "../components/FederationStatusLabel";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { UtcTime } from "../components/UtcTime";
 import type { MonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
@@ -123,6 +127,17 @@ export function FederationPartnerPage({
                 <dt className="metric-title">Federation</dt>
                 <dd className="mt-1 text-sm">
                   <FederationStatusLabel status={federation.status} />
+                </dd>
+              </div>
+              <div>
+                <dt className="metric-title">Valid until</dt>
+                <dd className="mt-1 text-sm">
+                  <ExpiryLabel federation={federation} />
+                  {federation.renewedAt && (
+                    <p className="mt-1 text-xs text-zinc-600">
+                      Last renewed <UtcTime value={federation.renewedAt} />
+                    </p>
+                  )}
                 </dd>
               </div>
               <div>
