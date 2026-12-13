@@ -14,6 +14,7 @@ import {
   object,
   text,
 } from "./monitoringValidation";
+import { oegRequest } from "./oegRequest";
 
 const BASE_URL = "/api/oeg/platform/v1/federation/partners";
 const statuses = [
@@ -89,23 +90,8 @@ function parseRenewal(value: unknown): FederationRenewal {
   return renewal as unknown as FederationRenewal;
 }
 
-async function request(method: "GET" | "POST", path: string, signal: AbortSignal) {
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method,
-    mode: "same-origin",
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-    signal,
-  });
-  if (response.ok) return (await response.json()) as unknown;
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (error) {
-    if (signal.aborted) throw error;
-  }
-  throw new MonitoringApiError(response, body);
-}
+const request = (method: "GET" | "POST", path: string, signal: AbortSignal) =>
+  oegRequest(method, `${BASE_URL}${path}`, signal);
 
 /** The last part of an RFC 7807 problem type, e.g. "federation-context-unknown". */
 export function problemCode(error: unknown): string | undefined {

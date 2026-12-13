@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Telecommunications and edge-cloud operators responsible for monitoring infrastructure, hosted workloads, and federated deployments. Access requires an OpenOP Portal account with the `operator` role.
+Telecommunications and edge-cloud operators responsible for monitoring infrastructure, hosted workloads, and federated deployments. Application developers who follow their own applications across operators. Access requires an OpenOP Portal account with the `operator` or `app-provider` role, and each role sees only its own pages.
 
 ## Product Purpose
 
@@ -24,6 +24,7 @@ The dashboard connects resource readings to OpenOP’s monitoring scope, service
 - **Zones** lets operators find a local Availability Zone by name or UUID, inspect verified workload usage, and select a control path to see per-node measurements and capacity.
 - **History** supports operator and local-zone usage over preset or custom UTC ranges, equal-duration period comparisons, and underlying data tables for chart readings.
 - **Federation** shows the partner registry, confirmed incoming deployments monitored locally, and recorded outgoing deployment lifecycle. Each partner page shows the federation's status, last health check and status history, and lets the operator renew it.
+- **Applications** (developers) shows the signed-in developer's applications, instances, failures and recent operations on every operator they run on. Application details compare current CPU and memory and historical readings across authorized instances, with explicit gaps for unavailable telemetry.
 
 ## Capabilities and Constraints
 

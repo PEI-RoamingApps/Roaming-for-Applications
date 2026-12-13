@@ -1197,3 +1197,8 @@ summary:focus-visible,
 }
 .overview-inventory .metric-value { font-size: 1.5rem; }
 .overview-inventory .metric-unavailable { font-size: .875rem; }
+
+.zone-filters.application-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+}

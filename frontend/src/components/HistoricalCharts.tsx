@@ -73,20 +73,50 @@ function HistoryChart({
   metrics: HistoricalMetric[];
   grid: Grid;
 }) {
+  const lines = useMemo(
+    () =>
+      metrics.map((metric) => ({
+        ...historicalMetrics[metric],
+        key: metric,
+        metric,
+        values: grid.map((row) => historyReading(row.sample, metric)),
+      })),
+    [metrics, grid],
+  );
+  return <ResourceHistoryChart title={title} grid={grid} lines={lines} hasTable />;
+}
+
+export function ResourceHistoryChart({
+  title,
+  grid,
+  lines,
+  hasTable = false,
+}: {
+  title: string;
+  grid: { time: number }[];
+  lines: {
+    key: string;
+    metric: HistoricalMetric;
+    name: string;
+    color: string;
+    values: { verified: number | null; provisional: number | null; quality: string }[];
+  }[];
+  hasTable?: boolean;
+}) {
   const id = useId();
   const [hover, setHover] = useState<number | null>(null);
   const { series, maximum, hasValues } = useMemo(() => {
     let peak = 0;
-    const series = metrics.flatMap((metric) =>
+    const series = lines.flatMap(({ key, metric, color, values }) =>
       (["verified", "provisional"] as const).map((quality) => {
         const paths = segments(
-          grid.map((row) => {
-            const value = historyReading(row.sample, metric)[quality];
+          values.map((row) => {
+            const value = row[quality];
             if (value !== null) peak = Math.max(peak, value);
             return value;
           }),
         );
-        return { metric, quality, paths };
+        return { key, metric, color, quality, paths };
       }),
     );
     return {
@@ -94,9 +124,9 @@ function HistoryChart({
       maximum: upperBound(peak),
       hasValues: series.some((item) => item.paths.length > 0),
     };
-  }, [grid, metrics]);
+  }, [lines]);
   const { width, height, left, right, top, bottom } = bounds;
-  const scale = chartScale(maximum, metrics[0]);
+  const scale = chartScale(maximum, lines[0].metric);
   const x = (index: number) =>
     grid.length === 1 ? (left + right) / 2 : left + (index / (grid.length - 1)) * (right - left);
   const y = (value: number) => bottom - (value / maximum) * (bottom - top);
@@ -133,16 +163,16 @@ function HistoryChart({
         </h3>
         <span className="text-xs text-zinc-600">{scale.unit}</span>
       </div>
-      {metrics.length > 1 && (
+      {lines.length > 1 && (
         <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-600">
-          {metrics.map((metric) => (
-            <span key={metric} className="inline-flex items-center gap-1.5">
+          {lines.map(({ key, color, name }) => (
+            <span key={key} className="inline-flex items-center gap-1.5">
               <span
                 className="size-2 rounded-full"
                 aria-hidden="true"
-                style={{ backgroundColor: historicalMetrics[metric].color }}
+                style={{ backgroundColor: color }}
               />
-              {historicalMetrics[metric].name}
+              {name}
             </span>
           ))}
         </div>
@@ -153,7 +183,7 @@ function HistoryChart({
             className="mt-3 h-auto w-full min-w-[300px]"
             viewBox={`0 0 ${width} ${height}`}
             role="img"
-            aria-label={`${title} in ${scale.unit} over time. Solid lines show verified values; dashed lines and hollow points show provisional values. Gaps indicate missing observations. Data table below.`}
+            aria-label={`${title} in ${scale.unit} over time. Solid lines show verified values; dashed lines and hollow points show provisional values. Gaps indicate missing observations.${hasTable ? " Data table below." : ""}`}
             onPointerMove={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               if (!rect.width) return;
@@ -169,7 +199,12 @@ function HistoryChart({
             onKeyDown={(event) => {
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
-                setHover((value) => Math.max(0, Math.min(grid.length - 1, (value ?? 0) + (event.key === "ArrowRight" ? 1 : -1))));
+                setHover((value) =>
+                  Math.max(
+                    0,
+                    Math.min(grid.length - 1, (value ?? 0) + (event.key === "ArrowRight" ? 1 : -1)),
+                  ),
+                );
               }
             }}
             tabIndex={0}
@@ -212,12 +247,12 @@ function HistoryChart({
                 {tickFormat.format(grid[index].time)}
               </text>
             ))}
-            {series.map(({ metric, quality, paths }) => (
+            {series.map(({ key, metric, color, quality, paths }) => (
               <g
-                key={`${metric}-${quality}`}
+                key={`${key}-${quality}`}
                 data-metric={metric}
                 data-quality={quality}
-                stroke={historicalMetrics[metric].color}
+                stroke={color}
                 strokeWidth="2"
                 strokeDasharray={quality === "provisional" ? "5 4" : undefined}
               >
@@ -228,7 +263,7 @@ function HistoryChart({
                       cy={y(path[0].value)}
                       key={path[0].index}
                       r="2.8"
-                      fill={quality === "provisional" ? "white" : historicalMetrics[metric].color}
+                      fill={quality === "provisional" ? "white" : color}
                     />
                   ) : (
                     <polyline
@@ -255,9 +290,7 @@ function HistoryChart({
           </svg>
         </div>
       ) : (
-        <p className="mt-2 text-sm text-zinc-600">
-          No measured observations in this range.
-        </p>
+        <p className="mt-2 text-sm text-zinc-600">No measured observations in this range.</p>
       )}
       <figcaption className="mt-2 min-h-5 text-xs text-zinc-600">
         {active ? (
@@ -265,12 +298,12 @@ function HistoryChart({
             <time dateTime={new Date(active.time).toISOString()}>
               {historyTime(active.time)} UTC
             </time>
-            {metrics.map((metric) => {
-              const reading = historyReading(active.sample, metric);
+            {lines.map(({ key, metric, name, values }) => {
+              const reading = values[hover!];
               return (
-                <span key={metric}>
+                <span key={key}>
                   {" "}
-                  · {metrics.length > 1 && `${historicalMetrics[metric].name} `}
+                  · {lines.length > 1 && `${name} `}
                   {reading.verified === null
                     ? reading.provisional === null
                       ? reading.quality
@@ -280,9 +313,9 @@ function HistoryChart({
               );
             })}
           </span>
-        ) : (
-          hasValues ? "Solid / filled: verified · Dashed / hollow: provisional · Use arrow keys to inspect points" : null
-        )}
+        ) : hasValues ? (
+          "Solid / filled: verified · Dashed / hollow: provisional · Use arrow keys to inspect points"
+        ) : null}
       </figcaption>
     </figure>
   );
@@ -372,8 +405,12 @@ function HistoryDataTable({ grid }: { grid: Grid }) {
                     <time dateTime={iso}>{historyTime(time)}</time>
                   </th>
                   <td>{reading.quality}</td>
-                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.verified)}</td>
-                  <td className="numeric-cell">{formatHistoricalValue(metric, reading.provisional)}</td>
+                  <td className="numeric-cell">
+                    {formatHistoricalValue(metric, reading.verified)}
+                  </td>
+                  <td className="numeric-cell">
+                    {formatHistoricalValue(metric, reading.provisional)}
+                  </td>
                   <td>
                     {coverage
                       ? `${coverage.complete_workloads}/${coverage.expected_workloads} complete · ${coverage.measured_workloads} measured`

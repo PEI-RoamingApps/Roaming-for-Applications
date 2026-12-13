@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Sidebar, type Route } from './components/Sidebar'
-import { useOperatorSession } from './components/SessionGuard'
+import { useSession } from './components/SessionGuard'
 import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
 import { loadPartnerFederations } from './lib/federationApi'
 import { loadFederationInventory } from './lib/federationMonitoring'
 import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
+import { ApplicationsPage } from './pages/ApplicationsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { LiveZonesPage } from './pages/LiveZonesPage'
 import { LiveZoneDetailsRoute } from './pages/LiveZoneDetailsPage'
@@ -12,23 +13,23 @@ import { HistoryPage } from './pages/HistoryPage'
 import { FederationPage } from './pages/FederationPage'
 import { FederationPartnerPage } from './pages/FederationPartnerPage'
 
-const routes: Route[] = ['overview', 'zones', 'federation', 'history']
+const operatorRoutes: Route[] = ['overview', 'zones', 'federation', 'history']
+const developerRoutes: Route[] = ['applications']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
   ? lazy(() => import('./pages/DemoZonesRoute'))
   : null
 
-function routeFor(fragment: string): Route {
-  if (fragment === 'zones' || fragment.startsWith('zones/')) return 'zones'
-  if (fragment.startsWith('history/')) return 'history'
-  if (fragment.startsWith('federation/')) return 'federation'
-  return routes.find(route => route === fragment) ?? 'overview'
+/** Only the pages of the user's roles exist for them; anything else opens their first page. */
+function routeFor(fragment: string, routes: Route[]): Route {
+  const section = fragment.split('/')[0]
+  return routes.find(route => route === section) ?? routes[0]
 }
 
 function useHashLocation(): string {
-  const [fragment, setFragment] = useState(() => window.location.hash.replace(/^#\/?/, '').toLowerCase())
+  const [fragment, setFragment] = useState(() => window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase())
   useEffect(() => {
     const onChange = () => {
-      setFragment(window.location.hash.replace(/^#\/?/, '').toLowerCase())
+      setFragment(window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase())
       // Move focus with navigation so keyboard users reach the new page content.
       document.getElementById('main-content')?.focus()
     }
@@ -39,15 +40,21 @@ function useHashLocation(): string {
 }
 
 export default function App() {
-  const user = useOperatorSession()
-  const scope = useMonitoringEndpoint('scope', loadScope)
+  const user = useSession()
+  const isOperator = user.roles.includes('operator')
+  const routes = [
+    ...(isOperator ? operatorRoutes : []),
+    ...(user.roles.includes('app-provider') ? developerRoutes : []),
+  ]
+  const scope = useMonitoringEndpoint(isOperator ? 'scope' : null, loadScope)
   const fragment = useHashLocation()
-  const route = routeFor(fragment)
+  const route = routeFor(fragment, routes)
   const providerId = scope.data && !isAmbiguousScope(scope.data) ? scope.data.provider_id : null
   const federation = useMonitoringEndpoint(
     providerId && (route === 'overview' || route === 'federation') ? `federation:${providerId}` : null,
     signal => loadFederationInventory(providerId!, signal),
   )
+  const appId = fragment.startsWith('applications/') ? fragment.slice('applications/'.length) : ''
   const partnerId = fragment.startsWith('federation/') ? fragment.slice('federation/'.length) : ''
   const partnerFederations = useMonitoringEndpoint(route === 'federation' ? 'partner-federations' : null, loadPartnerFederations)
   const zoneId = fragment.startsWith('zones/') ? fragment.slice('zones/'.length) : ''
@@ -103,12 +110,14 @@ export default function App() {
         event.preventDefault()
         document.getElementById('main-content')?.focus()
       }}>Skip to main content</a>
-      <Sidebar route={route} expanded={expanded} onToggle={() => setExpanded(value => !value)} operatorName={scope.data && !isAmbiguousScope(scope.data) ? scope.data.provider_id : 'Provider unavailable'} userName={user.username ?? user.subject} />
+      <Sidebar route={route} routes={routes} expanded={expanded} onToggle={() => setExpanded(value => !value)} operatorName={!isOperator ? null : scope.data && !isAmbiguousScope(scope.data) ? scope.data.provider_id : 'Provider unavailable'} userName={user.username ?? user.subject} />
       <main id="main-content" tabIndex={-1} className="app-main mx-auto max-w-none px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
         <div className="mx-auto max-w-[1460px]">
-          {route === 'overview' ? (
+          {route === 'applications' ? (
+            <ApplicationsPage appId={appId} />
+          ) : route === 'overview' ? (
             <OverviewPage scope={scope} federation={federation} />
-          ) : partnerId ? (
+          ) : route === 'federation' && partnerId ? (
             <FederationPartnerPage key={partnerId} partnerId={partnerId} states={partnerFederations} />
           ) : route === 'federation' ? (
             <FederationPage scope={scope} federation={federation} states={partnerFederations} />

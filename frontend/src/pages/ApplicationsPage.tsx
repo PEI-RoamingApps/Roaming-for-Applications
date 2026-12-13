@@ -1,0 +1,533 @@
+import { ApplicationHistory, MeasurementValue } from "../components/ApplicationConsumption";
+import { loadDeveloperUsage, resourceKeys } from "../lib/developerUsage";
+import { historicalMetrics } from "../lib/historicalMonitoring";
+import type { ReactNode } from "react";
+import { DeveloperOperations, failureReasonText } from "../components/DeveloperOperations";
+import { MonitoringStatus } from "../components/MonitoringStatus";
+import { StatusLabel, type StatusTone } from "../components/StatusLabel";
+import { UtcTime } from "../components/UtcTime";
+import { useHashFilters } from "../hooks/useHashFilters";
+import { useMonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
+import { loadDeveloperMonitoring, type DeveloperMonitoring } from "../lib/developerApi";
+import {
+  APP_HEALTH_ORDER,
+  attentionAlerts,
+  failureReasons,
+  filterOperations,
+  filterSummaries,
+  monitoringTotals,
+  NO_FILTERS,
+  presentInstances,
+  presentOperations,
+  summarizeApplications,
+  type AppHealth,
+  type ApplicationSummary,
+  type AttentionAlert,
+  type MonitoredInstance,
+} from "../lib/developerMonitoring";
+import type { FailureReason } from "../types/developerApi";
+
+const healthLabels: Record<AppHealth, { label: string; tone: StatusTone }> = {
+  attention: { label: "Needs attention", tone: "error" },
+  "in-progress": { label: "In progress", tone: "warning" },
+  running: { label: "Running", tone: "ok" },
+  "not-deployed": { label: "Not deployed", tone: "neutral" },
+  unknown: { label: "Unknown", tone: "neutral" },
+};
+
+const instanceLabels: Partial<Record<string, { label: string; tone: StatusTone }>> = {
+  ready: { label: "Running", tone: "ok" },
+  instantiating: { label: "Starting", tone: "warning" },
+  terminating: { label: "Terminating", tone: "warning" },
+  failed: { label: "Failed", tone: "error" },
+};
+
+const plural = (count: number, noun: string) =>
+  `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+
+function Filter({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [value: string, label: string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">All</option>
+        {value && !options.some(([option]) => option === value) && (
+          <option value={value}>No longer listed</option>
+        )}
+        {options.map(([option, text]) => (
+          <option key={option} value={option}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function Attention({
+  instances,
+  reasons,
+  alerts,
+}: {
+  instances: MonitoredInstance[];
+  reasons: Map<string, FailureReason>;
+  alerts: AttentionAlert[];
+}) {
+  return (
+    <section className="monitoring-warning mt-6" aria-labelledby="attention-title">
+      <h2 id="attention-title" className="font-semibold">
+        <span aria-hidden="true">▲</span> Needs attention
+      </h2>
+      {instances.length > 0 && (
+        <>
+          <ul className="mt-2 space-y-1">
+            {instances.map((instance) => {
+              const reason = reasons.get(instance.appInstanceId);
+              return (
+                <li key={instance.appInstanceId}>
+                  <strong>{instance.name}</strong> of {instance.appName} failed in{" "}
+                  {instance.zoneName} ({instance.operator}).
+                  {reason && ` ${failureReasonText[reason] ?? ""}`}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2">
+            Delete the failed instance and deploy it again. If it keeps failing, contact the
+            operator of that zone.
+          </p>
+        </>
+      )}
+      {alerts.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {alerts.map(({ alert, operation }) => (
+            <li key={alert.alert_id}>
+              <strong>{alert.title}</strong>
+              {operation && ` · ${operation.appName}`} · since{" "}
+              <UtcTime value={alert.first_seen_at} />.{" "}
+              {alert.kind === "operation_slow"
+                ? "No action needed yet. This clears when it finishes."
+                : "Try again. If it keeps failing, contact the platform operator."}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ApplicationsTable({
+  summaries,
+  search,
+}: {
+  summaries: ApplicationSummary[];
+  search: string;
+}) {
+  return (
+    <div className="table-shell mt-3" role="region" aria-label="Applications" tabIndex={0}>
+      <table className="data-table federation-table">
+        <caption className="sr-only">Applications</caption>
+        <thead>
+          <tr>
+            <th scope="col">Application</th>
+            <th scope="col">Status</th>
+            <th scope="col" className="numeric-cell">
+              Running
+            </th>
+            <th scope="col" className="numeric-cell">
+              Instances
+            </th>
+            <th scope="col">Operators</th>
+            <th scope="col">Zones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summaries.map(({ app, health, ready, instances, operators, zones }) => (
+            <tr key={app.appId}>
+              <th scope="row">
+                <a
+                  className="text-link"
+                  href={`#/applications/${encodeURIComponent(app.appId)}${search}`}
+                >
+                  {app.name}
+                </a>
+                <div className="text-xs font-normal text-zinc-600">Version {app.version}</div>
+              </th>
+              <td>
+                <StatusLabel {...healthLabels[health]} />
+              </td>
+              <td className="numeric-cell">{ready}</td>
+              <td className="numeric-cell">{instances.length}</td>
+              <td>{operators.join(", ") || "—"}</td>
+              <td>{zones.join(", ") || "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
+  const appId = summary.app.appId;
+  const usage = useMonitoringEndpoint(`developer-live:${appId}`, (signal) =>
+    loadDeveloperUsage(appId, signal),
+  );
+  const totals = usage.data?.totals[0];
+  return (
+    <>
+      <section className="mt-6" aria-labelledby="consumption-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="consumption-title" className="section-title">
+            Application consumption
+          </h2>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={usage.refresh}
+            disabled={usage.loading || usage.refreshing || usage.checking}
+          >
+            Refresh usage
+          </button>
+        </div>
+        <MonitoringStatus label="application consumption" endpoint={usage} />
+        {totals && (
+          <dl className="metric-summary mt-3">
+            {resourceKeys.map((metric) => (
+              <div key={metric}>
+                <dt className="metric-title">{historicalMetrics[metric].name}</dt>
+                <dd className="metric-value">
+                  <MeasurementValue metric={metric} item={totals[metric]} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {totals && resourceKeys.some((metric) => totals[metric].quality === "provisional") && (
+          <p className="mt-2 text-sm text-amber-900">
+            Provisional totals include measured usage from verified workloads only. Some
+            measurements are unavailable or incomplete.
+          </p>
+        )}
+      </section>
+      <section className="mt-6" aria-labelledby="instances-title">
+        <h2 id="instances-title" className="section-title">
+          Instances
+        </h2>
+        {summary.instances.length === 0 ? (
+          <p className="mt-2 text-sm">This application is not deployed.</p>
+        ) : (
+          <div className="table-shell mt-3" role="region" aria-label="Instances" tabIndex={0}>
+            <table className="data-table federation-table">
+              <caption className="sr-only">Instances of {summary.app.name}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Instance</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Operator</th>
+                  <th scope="col">Zone</th>
+                  <th scope="col">CPU</th>
+                  <th scope="col">Memory</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.instances.map((instance) => {
+                  const row = usage.data?.instances[instance.appInstanceId.toLowerCase()];
+                  const matches = row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  return (
+                    <tr key={instance.appInstanceId}>
+                      <th scope="row">
+                        {instance.name}
+                        <details className="identifier-disclosure">
+                          <summary>Instance ID</summary>
+                          <code>{instance.appInstanceId}</code>
+                        </details>
+                      </th>
+                      <td>
+                        <StatusLabel
+                          {...(instanceLabels[instance.status] ?? {
+                            label: "Unknown",
+                            tone: "neutral",
+                          })}
+                        />
+                      </td>
+                      <td>{matches && row.operator_id ? row.operator_id : instance.operator}</td>
+                      <td>{instance.zoneName}</td>
+                      {matches && row.reason === "remote_or_unverified_zone" ? (
+                        <td colSpan={2}>Unavailable · Remote or unverified zone</td>
+                      ) : (
+                        resourceKeys.map((metric) => (
+                          <td key={metric}>
+                            {usage.loading ? (
+                              "Loading…"
+                            ) : (
+                              <MeasurementValue
+                                metric={metric}
+                                item={matches ? row.readings[0]?.[metric] : undefined}
+                              />
+                            )}
+                          </td>
+                        ))
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <ApplicationHistory summary={summary} />
+      {summary.deployments.length > 0 && (
+        <section className="mt-8" aria-labelledby="deployments-title">
+          <h2 id="deployments-title" className="section-title">
+            Deployments
+          </h2>
+          <ul className="mt-2 space-y-1 text-sm">
+            {summary.deployments.map((deployment) => (
+              <li key={deployment.appDeploymentId}>
+                <span className="font-medium">{deployment.appDeploymentName}</span> ·{" "}
+                {plural(deployment.edgeCloudZones.length, "zone")} ·{" "}
+                {plural(deployment.appInstances.length, "instance")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function present(data: DeveloperMonitoring) {
+  const instances = presentInstances(data.instances, data.apps, data.zones);
+  return {
+    instances,
+    summaries: summarizeApplications(data.apps, instances, data.deployments),
+    operations: presentOperations(data.activity?.operations ?? [], data.zones),
+  };
+}
+
+/** The signed-in developer's own applications, on every operator they run on (issue 8.2). */
+export function ApplicationsPage({ appId }: { appId: string }) {
+  const endpoint = useMonitoringEndpoint("developer-applications", loadDeveloperMonitoring);
+  const { filters, update, active, search } = useHashFilters();
+  const { data, error, updatedAt } = endpoint;
+  const view = data && present(data);
+  const selected = view?.summaries.find(({ app }) => app.appId.toLowerCase() === appId);
+
+  const header = (title: string, details: ReactNode) => (
+    <header className="page-header">
+      <div>
+        {appId && (
+          <a href={`#/applications${search}`} className="text-button">
+            <span aria-hidden="true">←</span> Applications
+          </a>
+        )}
+        <h1 className={`page-title${appId ? " mt-2" : ""}`}>{title}</h1>
+        {details}
+        {error?.kind === "forbidden" ? (
+          <p role="status" className="mt-2 text-sm text-amber-900">
+            Your account does not have access to Edge Application Management. Ask the platform
+            administrator for access.
+          </p>
+        ) : (
+          <MonitoringStatus label="your applications" endpoint={endpoint} />
+        )}
+      </div>
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={endpoint.checking || endpoint.loading || endpoint.refreshing}
+        onClick={endpoint.refresh}
+      >
+        Refresh
+      </button>
+    </header>
+  );
+  const activityUnavailable = (
+    <p role="status" className="mt-2 text-sm text-amber-900">
+      Alerts and recent operations could not be loaded. The rest of the page is not affected.
+      Refresh to try again.
+    </p>
+  );
+
+  if (appId) {
+    const operations =
+      view?.operations.filter((item) => item.app_id?.toLowerCase() === appId) ?? [];
+    return (
+      <>
+        {header(
+          selected?.app.name ?? (data ? "Application not found" : "Application"),
+          selected ? (
+            <p className="mt-1 text-sm text-zinc-600">
+              Version {selected.app.version} · <StatusLabel {...healthLabels[selected.health]} />
+            </p>
+          ) : (
+            data && (
+              <p className="mt-1 text-sm text-zinc-600">
+                It may have been deleted. Open one from the Applications page.
+              </p>
+            )
+          ),
+        )}
+        {selected && (
+          <>
+            <ApplicationDetails key={selected.app.appId} summary={selected} />
+            <section className="mt-8 pb-10" aria-labelledby="operations-title">
+              <h2 id="operations-title" className="section-title">
+                Recent operations
+              </h2>
+              {!data?.activity ? (
+                activityUnavailable
+              ) : operations.length === 0 ? (
+                <p className="mt-2 text-sm">No operations recorded for this application.</p>
+              ) : (
+                <DeveloperOperations
+                  operations={operations}
+                  now={updatedAt}
+                  showApplication={false}
+                />
+              )}
+            </section>
+          </>
+        )}
+      </>
+    );
+  }
+
+  const visible = view ? filterSummaries(view.summaries, filters) : [];
+  const totals = monitoringTotals(visible);
+  const operations = view
+    ? filterOperations(view.operations, filters, new Set(visible.map(({ app }) => app.appId)))
+    : [];
+  const failed = visible.flatMap((summary) =>
+    summary.instances.filter(({ status }) => status === "failed"),
+  );
+  const alerts = attentionAlerts(
+    data?.activity?.alerts ?? [],
+    view?.operations ?? [],
+    operations,
+    active,
+  );
+  const operators = [...new Set(view?.instances.map(({ operator }) => operator))].sort();
+
+  return (
+    <>
+      {header(
+        "Applications",
+        <p className="mt-1.5 text-sm text-zinc-600">
+          Status of your applications on every operator they run on.
+        </p>,
+      )}
+      {data && data.apps.length === 0 && (
+        <p className="empty-table mt-6">You have no applications registered yet.</p>
+      )}
+      {data && data.apps.length > 0 && (
+        <>
+          <div className="zone-filters application-filters mt-6">
+            <Filter
+              label="Application"
+              value={filters.app}
+              options={data.apps.map((app) => [app.appId, app.name])}
+              onChange={(app) => update({ ...filters, app })}
+            />
+            <Filter
+              label="Operator"
+              value={filters.operator}
+              options={operators.map((operator) => [operator, operator])}
+              onChange={(operator) => update({ ...filters, operator })}
+            />
+            <Filter
+              label="Zone"
+              value={filters.zone}
+              options={data.zones.map((zone) => [zone.edgeCloudZoneId, zone.edgeCloudZoneName])}
+              onChange={(zone) => update({ ...filters, zone })}
+            />
+            <Filter
+              label="Status"
+              value={filters.health}
+              options={APP_HEALTH_ORDER.map((health) => [health, healthLabels[health].label])}
+              onChange={(health) => update({ ...filters, health })}
+            />
+            <button
+              type="button"
+              className="text-button"
+              disabled={!active}
+              onClick={() => update(NO_FILTERS)}
+            >
+              Reset filters
+            </button>
+          </div>
+
+          <dl className="metric-summary mt-3">
+            {[
+              ["Applications deployed", `${totals.deployedApplications} of ${totals.applications}`],
+              ["Instances running", `${totals.readyInstances} of ${totals.totalInstances}`],
+              ["Failed instances", totals.failedInstances.toLocaleString()],
+              ["Instances in progress", totals.inProgressInstances.toLocaleString()],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="metric-title">{label}</dt>
+                <dd className="metric-value">{value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {(failed.length > 0 || alerts.length > 0) && (
+            <Attention
+              instances={failed}
+              reasons={failureReasons(view?.operations ?? [])}
+              alerts={alerts}
+            />
+          )}
+
+          <section className="mt-8" aria-labelledby="applications-title">
+            <h2 id="applications-title" className="section-title">
+              Your applications
+            </h2>
+            {active && (
+              <p className="mt-1 text-sm text-zinc-600" role="status">
+                {visible.length} of {plural(data.apps.length, "application")}
+              </p>
+            )}
+            {visible.length === 0 ? (
+              <p className="empty-table mt-3">No applications match these filters.</p>
+            ) : (
+              <ApplicationsTable summaries={visible} search={search} />
+            )}
+          </section>
+
+          <section className="mt-8 pb-10" aria-labelledby="operations-title">
+            <h2 id="operations-title" className="section-title">
+              Recent operations
+            </h2>
+            {data.activity === null ? (
+              activityUnavailable
+            ) : operations.length === 0 ? (
+              <p className="mt-2 text-sm">
+                {active
+                  ? "No operations match these filters."
+                  : "No deployments, scalings or terminations yet."}
+              </p>
+            ) : (
+              <DeveloperOperations operations={operations} now={updatedAt} />
+            )}
+            <p className="mt-6 text-xs text-zinc-600">
+              Open an application to compare CPU and memory usage across its instances.
+            </p>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
