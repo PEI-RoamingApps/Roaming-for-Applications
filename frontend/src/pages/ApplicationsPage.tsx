@@ -4,6 +4,8 @@ import { historicalMetrics } from "../lib/historicalMonitoring";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApplicationDeployment } from "../components/ApplicationDeployment";
 import { ApplicationRegistration } from "../components/ApplicationRegistration";
+import { AccessEndpoints } from "../components/AccessEndpoints";
+import { ConfirmApplicationAction } from "../components/ConfirmApplicationAction";
 import { DeveloperOperations, failureReasonText } from "../components/DeveloperOperations";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useSession } from "../components/SessionGuard";
@@ -12,6 +14,11 @@ import { UtcTime } from "../components/UtcTime";
 import { useHashFilters } from "../hooks/useHashFilters";
 import { useMonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
 import { loadDeveloperMonitoring, type DeveloperMonitoring } from "../lib/developerApi";
+import {
+  terminateDeployment,
+  terminateInstance,
+  unregisterApplication,
+} from "../lib/applicationManagement";
 import {
   APP_HEALTH_ORDER,
   attentionAlerts,
@@ -181,7 +188,15 @@ function ApplicationsTable({
   );
 }
 
-function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
+function ApplicationDetails({
+  summary,
+  canManage,
+  onChanged,
+}: {
+  summary: ApplicationSummary;
+  canManage: boolean;
+  onChanged: () => void;
+}) {
   const appId = summary.app.appId;
   const usage = useMonitoringEndpoint(`developer-live:${appId}`, (signal) =>
     loadDeveloperUsage(appId, signal),
@@ -239,14 +254,19 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                   <th scope="col">Status</th>
                   <th scope="col">Operator</th>
                   <th scope="col">Zone</th>
+                  <th scope="col">Access endpoints</th>
                   <th scope="col">CPU</th>
                   <th scope="col">Memory</th>
+                  {canManage && <th scope="col">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {summary.instances.map((instance) => {
                   const row = usage.data?.instances[instance.appInstanceId.toLowerCase()];
                   const matches = row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  const deployment = summary.deployments.find((item) =>
+                    item.appInstances.includes(instance.appInstanceId),
+                  );
                   return (
                     <tr key={instance.appInstanceId}>
                       <th scope="row">
@@ -266,6 +286,13 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                       </td>
                       <td>{matches && row.operator_id ? row.operator_id : instance.operator}</td>
                       <td>{instance.zoneName}</td>
+                      <td>
+                        {instance.componentEndpointInfo?.length ? (
+                          <AccessEndpoints endpoints={instance.componentEndpointInfo} />
+                        ) : (
+                          "Not available"
+                        )}
+                      </td>
                       {matches && row.reason === "remote_or_unverified_zone" ? (
                         <td colSpan={2}>Unavailable · Remote or unverified zone</td>
                       ) : (
@@ -282,6 +309,25 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                           </td>
                         ))
                       )}
+                      {canManage && (
+                        <td>
+                          {deployment ? (
+                            <span className="text-xs text-zinc-600">
+                              Terminate with {deployment.appDeploymentName}
+                            </span>
+                          ) : (
+                            <ConfirmApplicationAction
+                              action="terminate-instance"
+                              label="Terminate Instance"
+                              confirmation={`Terminate ${instance.name}? The workload will stop.`}
+                              acceptedMessage="Termination requested. This Instance remains listed until OEG confirms it is gone."
+                              disabled={instance.status === "terminating"}
+                              onRun={(signal) => terminateInstance(instance.appInstanceId, signal)}
+                              onSettled={onChanged}
+                            />
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -296,12 +342,24 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
           <h2 id="deployments-title" className="section-title">
             Deployments
           </h2>
-          <ul className="mt-2 space-y-1 text-sm">
+          <ul className="mt-2 space-y-3 text-sm">
             {summary.deployments.map((deployment) => (
-              <li key={deployment.appDeploymentId}>
-                <span className="font-medium">{deployment.appDeploymentName}</span> ·{" "}
-                {plural(deployment.edgeCloudZones.length, "zone")} ·{" "}
-                {plural(deployment.appInstances.length, "instance")}
+              <li key={deployment.appDeploymentId} className="flex flex-wrap items-center gap-3">
+                <span>
+                  <span className="font-medium">{deployment.appDeploymentName}</span> ·{" "}
+                  {plural(deployment.edgeCloudZones.length, "zone")} ·{" "}
+                  {plural(deployment.appInstances.length, "instance")}
+                </span>
+                {canManage && (
+                  <ConfirmApplicationAction
+                    action="terminate-deployment"
+                    label="Terminate Deployment"
+                    confirmation={`Terminate ${deployment.appDeploymentName} and all of its Instances?`}
+                    acceptedMessage="Termination requested. This Deployment remains listed until OEG confirms it is gone."
+                    onRun={(signal) => terminateDeployment(deployment.appDeploymentId, signal)}
+                    onSettled={onChanged}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -397,10 +455,33 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               </p>
             )
           ),
-          selected && canManage && !deploying ? (
-            <button type="button" className="primary-button" onClick={() => setDeploying(true)}>
-              Deploy
-            </button>
+          selected && canManage ? (
+            <>
+              {!deploying && (
+                <button type="button" className="primary-button" onClick={() => setDeploying(true)}>
+                  Deploy
+                </button>
+              )}
+              <div>
+                <ConfirmApplicationAction
+                  action="unregister"
+                  label="Unregister Application"
+                  confirmation={`Unregister ${selected.app.name}? Past operation history will remain available.`}
+                  acceptedMessage="Unregistration requested. Refresh Applications to confirm the registration is gone."
+                  disabled={
+                    selected.instances.length > 0 || selected.deployments.length > 0 || deploying
+                  }
+                  onRun={(signal) => unregisterApplication(selected.app.appId, signal)}
+                  onSettled={endpoint.refresh}
+                />
+                {(selected.instances.length > 0 || selected.deployments.length > 0) && (
+                  <p className="mt-1 max-w-xs text-xs text-zinc-600">
+                    Terminate all Instances and Deployments, then wait until they are no longer
+                    listed before unregistering.
+                  </p>
+                )}
+              </div>
+            </>
           ) : null,
         )}
         {selected && (
@@ -413,7 +494,12 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                 onCancel={() => setDeploying(false)}
               />
             )}
-            <ApplicationDetails key={selected.app.appId} summary={selected} />
+            <ApplicationDetails
+              key={selected.app.appId}
+              summary={selected}
+              canManage={canManage}
+              onChanged={endpoint.refresh}
+            />
             <section className="mt-8 pb-10" aria-labelledby="operations-title">
               <h2 id="operations-title" className="section-title">
                 Recent operations
@@ -488,7 +574,21 @@ export function ApplicationsPage({ appId }: { appId: string }) {
       ) : (
         <>
           {data && data.apps.length === 0 && (
-            <p className="empty-table mt-6">You have no applications registered yet.</p>
+            <>
+              <p className="empty-table mt-6">You have no applications registered yet.</p>
+              <section className="mt-8 pb-10" aria-labelledby="operations-title">
+                <h2 id="operations-title" className="section-title">
+                  Recent operations
+                </h2>
+                {data.activity === null ? (
+                  activityUnavailable
+                ) : operations.length === 0 ? (
+                  <p className="mt-2 text-sm">No deployments, scalings or terminations yet.</p>
+                ) : (
+                  <DeveloperOperations operations={operations} now={updatedAt} />
+                )}
+              </section>
+            </>
           )}
           {data && data.apps.length > 0 && (
             <>

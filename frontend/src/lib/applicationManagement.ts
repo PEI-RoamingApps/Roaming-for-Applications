@@ -1,4 +1,5 @@
-import type { EdgeCloudZone } from "../types/developerApi";
+import type { ComponentEndpointInfo, EdgeCloudZone } from "../types/developerApi";
+import { parseComponentEndpointInfo } from "./applicationEndpoints";
 import { APPLICATIONS_URL } from "./developerApi";
 import { MonitoringApiError } from "./monitoringApi";
 import { classifyMonitoringError } from "./monitoringError";
@@ -247,6 +248,7 @@ export type DeploymentAccepted = {
   kind: "instance" | "deployment";
   zones: string[];
   reference: string;
+  componentEndpointInfo?: ComponentEndpointInfo[];
 };
 
 /** One Zone creates an Instance; several Zones create one Deployment. */
@@ -267,7 +269,15 @@ export async function deployApplication(
     );
     if (typeof body.appInstanceId !== "string" || !body.appInstanceId)
       throw new MonitoringValidationError("instance.appInstanceId");
-    return { kind: "instance", zones: zoneIds, reference: body.appInstanceId };
+    return {
+      kind: "instance",
+      zones: zoneIds,
+      reference: body.appInstanceId,
+      componentEndpointInfo: parseComponentEndpointInfo(
+        body.componentEndpointInfo,
+        "instance.componentEndpointInfo",
+      ),
+    };
   }
 
   const body = object(
@@ -281,6 +291,29 @@ export async function deployApplication(
   if (typeof body.appDeploymentId !== "string" || !body.appDeploymentId)
     throw new MonitoringValidationError("deployment.appDeploymentId");
   return { kind: "deployment", zones: zoneIds, reference: body.appDeploymentId };
+}
+
+export async function terminateInstance(appInstanceId: string, signal: AbortSignal): Promise<void> {
+  await oegRequest(
+    "DELETE",
+    `${APPLICATIONS_URL}/appinstances/${encodeURIComponent(appInstanceId)}`,
+    signal,
+  );
+}
+
+export async function terminateDeployment(
+  appDeploymentId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  await oegRequest(
+    "DELETE",
+    `${APPLICATIONS_URL}/deployments/${encodeURIComponent(appDeploymentId)}`,
+    signal,
+  );
+}
+
+export async function unregisterApplication(appId: string, signal: AbortSignal): Promise<void> {
+  await oegRequest("DELETE", `${APPLICATIONS_URL}/apps/${encodeURIComponent(appId)}`, signal);
 }
 
 /** Active Zones a developer may choose, with enough context to tell equal names apart. */
@@ -304,17 +337,28 @@ export function deployableZones(zones: EdgeCloudZone[]) {
 }
 
 /** Developer-friendly recovery text (docs/ui-principles.md §9.4). */
-export function managementFailure(error: unknown, action: "register" | "deploy"): string {
+export function managementFailure(
+  error: unknown,
+  action: "register" | "deploy" | "terminate-instance" | "terminate-deployment" | "unregister",
+): string {
   if (error instanceof MonitoringApiError) {
     if (error.status === 400 || error.status === 422) {
       return action === "register"
         ? "The service rejected these details. Check the values and try again."
-        : "The service rejected the deployment request. Check the selected Zones and try again.";
+        : action === "deploy"
+          ? "The service rejected the deployment request. Check the selected Zones and try again."
+          : "The service rejected this request. Refresh the Application details and try again.";
     }
     if (error.status === 409)
       return action === "register"
         ? "An Application with these details already exists. Change the name or version and try again."
-        : "This Application is already deployed in the selected Zones. Choose different Zones.";
+        : action === "deploy"
+          ? "This Application is already deployed in the selected Zones. Choose different Zones."
+          : action === "unregister"
+            ? "This Application still has Instances or Deployments. Terminate them and wait until they are gone before unregistering it."
+            : "The workload could not be terminated. Refresh Application details before trying again.";
+    if (error.status === 404)
+      return "This resource is no longer available. Refresh Application details to see the latest state.";
   }
 
   switch (classifyMonitoringError(error).kind) {
@@ -323,16 +367,22 @@ export function managementFailure(error: unknown, action: "register" | "deploy")
     case "forbidden":
       return action === "register"
         ? "Your account is not allowed to register Applications. Ask the platform administrator for Application Provider access."
-        : "Your account is not allowed to deploy Applications. Ask the platform administrator for Application Provider access.";
+        : action === "deploy"
+          ? "Your account is not allowed to deploy Applications. Ask the platform administrator for Application Provider access."
+          : "Your account is not allowed to manage this Application. Ask the platform administrator for Application Provider access.";
     case "communication":
     case "timeout":
     case "invalid":
       return action === "register"
         ? "The registration could not be confirmed. Refresh Applications before trying again."
-        : "The deployment request could not be confirmed. Open Application details to see whether it started.";
+        : action === "deploy"
+          ? "The deployment request could not be confirmed. Open Application details to see whether it started."
+          : "This request could not be confirmed. Refresh Application details before trying again.";
     default:
       return action === "register"
         ? "The Application was not registered. Check the values and try again."
-        : "The Deployment was not requested. Check the selected Zones and try again.";
+        : action === "deploy"
+          ? "The Deployment was not requested. Check the selected Zones and try again."
+          : "The request could not be completed. Refresh Application details before trying again.";
   }
 }

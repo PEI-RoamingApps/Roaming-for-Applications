@@ -2,7 +2,7 @@ import { MonitoringApiError } from "./monitoringApi";
 
 /** One JSON request to OEG through the Portal, with the browser's Portal session. */
 export async function oegRequest(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   url: string,
   signal: AbortSignal,
   body?: unknown,
@@ -20,7 +20,10 @@ export async function oegRequest(
     init.body = JSON.stringify(body);
   }
   const response = await fetch(url, init);
-  if (response.ok) return response.json();
+  if (response.ok) {
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
   let responseBody: unknown;
   try {
     responseBody = await response.json();

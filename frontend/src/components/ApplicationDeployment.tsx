@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { AccessEndpoints } from "./AccessEndpoints";
 import { MONITORING_TIMEOUT_MS } from "../hooks/useMonitoringEndpoint";
 import {
   deployableZones,
@@ -89,8 +90,18 @@ export function ApplicationDeployment({
             {accepted.outcome.kind === "instance"
               ? `Instance request accepted for ${accepted.zoneNames.join(", ")}.`
               : `Deployment request accepted for ${accepted.zoneNames.join(", ")}.`}{" "}
-            Instances are starting and are not running yet.
           </p>
+          {accepted.outcome.componentEndpointInfo?.length ? (
+            <div className="mt-2">
+              <p className="text-sm font-medium">Access endpoints</p>
+              <AccessEndpoints endpoints={accepted.outcome.componentEndpointInfo} />
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-zinc-600">
+              Instances are starting. Access endpoints will appear in Application details when
+              available.
+            </p>
+          )}
           <p className="mt-2">
             <a className="text-link" href={`#/applications/${encodeURIComponent(app.appId)}`}>
               Open {app.name} in Applications

@@ -13,6 +13,17 @@ export interface AppInstance {
   edgeCloudZoneId: string | null;
   /** ready, instantiating, failed, terminating or unknown; newer values can appear. */
   status: string;
+  componentEndpointInfo?: ComponentEndpointInfo[];
+}
+
+export interface ComponentEndpointInfo {
+  interfaceId: string;
+  accessPoints: {
+    port: number;
+    fqdn?: string;
+    ipv4Addresses?: string[];
+    ipv6Addresses?: string[];
+  };
 }
 
 export interface AppDeployment {

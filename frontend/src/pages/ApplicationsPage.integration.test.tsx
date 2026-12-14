@@ -569,12 +569,145 @@ it("deploys a just-registered Application to one Zone as an Instance", async () 
   expect(post?.body).toMatchObject({ appId: "app-weather", edgeCloudZoneId: "zone-a" });
   expect(typeof (post?.body as { name?: unknown }).name).toBe("string");
   expect(ui.element.textContent).toContain("Instance request accepted for Aveiro.");
-  expect(ui.element.textContent).toContain("not running yet");
+  expect(ui.element.textContent).toContain("Instances are starting.");
   expect(
     ui.requests.some(
       (request) => request.method === "POST" && request.path === `${eam}/deployments`,
     ),
   ).toBe(false);
+});
+
+it("shows and copies the access endpoint returned with an Instance", async () => {
+  const ui = await start("applications/app-video", {
+    [`${eam}/appinstances`]: [
+      {
+        ...instance("in-1", "app-video", "zone-a", "ready"),
+        componentEndpointInfo: [
+          { interfaceId: "http", accessPoints: { port: 31291, fqdn: "172.18.0.2" } },
+        ],
+      },
+      instance("in-2", "app-video", "zone-b", "failed"),
+    ],
+  });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+  expect(ui.element.textContent).toContain("http: 172.18.0.2:31291");
+  await click(ui.element, "Copy endpoint 172.18.0.2:31291");
+  expect(writeText).toHaveBeenCalledWith("172.18.0.2:31291");
+});
+
+it("shows an access endpoint returned directly by the single-Zone deployment request", async () => {
+  const ui = await start("applications", {
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+    [`POST ${eam}/appinstances`]: {
+      appInstanceId: "in-weather",
+      componentEndpointInfo: [
+        { interfaceId: "http", accessPoints: { port: 31291, ipv4Addresses: ["192.0.2.9"] } },
+      ],
+    },
+  });
+  await registerMinimal(ui.element);
+  await click(ui.element, "Deploy");
+  await check(ui.element, "Aveiro");
+  await click(ui.element, "Deploy");
+
+  expect(ui.element.textContent).toContain("Access endpoints");
+  expect(ui.element.textContent).toContain("http: 192.0.2.9:31291");
+  expect(ui.element.textContent).not.toContain("Instances are starting.");
+});
+
+it("terminates a standalone Instance only after confirmation and keeps it visible while pending", async () => {
+  const ui = await start("applications/app-shop", {
+    [`DELETE ${eam}/appinstances/in-3`]: 202,
+  });
+
+  await click(ui.element, "Terminate Instance");
+  expect(ui.element.textContent).toContain("Terminate in-3-name? The workload will stop.");
+  await click(ui.element, "Confirm terminate instance");
+
+  expect(ui.requests).toContainEqual({
+    method: "DELETE",
+    path: `${eam}/appinstances/in-3`,
+    body: null,
+  });
+  expect(ui.element.textContent).toContain(
+    "Termination requested. This Instance remains listed until OEG confirms it is gone.",
+  );
+  expect(ui.element.textContent).toContain("in-3-name");
+});
+
+it("terminates a multi-Zone Deployment as a unit, not its member Instances individually", async () => {
+  const ui = await start("applications/app-video", {
+    [`${eam}/deployments`]: [
+      {
+        appDeploymentId: "dep-1",
+        appDeploymentName: "video-deployment",
+        appId: "app-video",
+        edgeCloudZones: ["zone-a", "zone-b"],
+        appInstances: ["in-1", "in-2"],
+      },
+    ],
+    [`DELETE ${eam}/deployments/dep-1`]: 202,
+  });
+
+  expect(ui.element.textContent).toContain("Terminate with video-deployment");
+  expect(ui.element.querySelectorAll("button")).not.toHaveLength(0);
+  expect(
+    [...ui.element.querySelectorAll("button")].some((button) =>
+      button.textContent?.includes("Terminate Instance"),
+    ),
+  ).toBe(false);
+  await click(ui.element, "Terminate Deployment");
+  await click(ui.element, "Confirm terminate deployment");
+
+  expect(ui.requests).toContainEqual({
+    method: "DELETE",
+    path: `${eam}/deployments/dep-1`,
+    body: null,
+  });
+  expect(ui.element.textContent).toContain(
+    "Termination requested. This Deployment remains listed until OEG confirms it is gone.",
+  );
+});
+
+it("allows Application unregistration only after all workloads are gone", async () => {
+  const blocked = await start("applications/app-shop");
+  const unregister = [...blocked.element.querySelectorAll("button")].find(
+    (button) => button.textContent === "Unregister Application",
+  );
+  expect(unregister?.disabled).toBe(true);
+  expect(blocked.element.textContent).toContain("wait until they are no longer listed");
+
+  const available = await start("applications/app-shop", {
+    [`${eam}/appinstances`]: [],
+    [`${eam}/deployments`]: [],
+    [`DELETE ${eam}/apps/app-shop`]: 204,
+  });
+  const readyButton = [...available.element.querySelectorAll("button")].find(
+    (button) => button.textContent === "Unregister Application",
+  );
+  expect(readyButton?.disabled).toBe(false);
+  await click(available.element, "Unregister Application");
+  await click(available.element, "Confirm unregister application");
+  expect(available.requests).toContainEqual({
+    method: "DELETE",
+    path: `${eam}/apps/app-shop`,
+    body: null,
+  });
+  expect(available.element.textContent).toContain("Unregistration requested.");
+});
+
+it("keeps recent operations visible when no Application registrations remain", async () => {
+  const ui = await start("applications", {
+    [`${eam}/apps`]: [],
+    [`${eam}/appinstances`]: [],
+    [`${eam}/deployments`]: [],
+  });
+
+  expect(ui.element.textContent).toContain("You have no applications registered yet.");
+  expect(ui.element.textContent).toContain("Recent operations");
+  expect(ui.element.textContent).toContain("Video");
 });
 
 it("deploys an existing Application to several Zones as one Deployment", async () => {
