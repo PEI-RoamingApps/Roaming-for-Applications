@@ -1,11 +1,16 @@
 import { ApplicationHistory, MeasurementValue } from "../components/ApplicationConsumption";
 import { loadDeveloperUsage, resourceKeys } from "../lib/developerUsage";
 import { historicalMetrics } from "../lib/historicalMonitoring";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApplicationDeployment } from "../components/ApplicationDeployment";
+import { ApplicationRegistration } from "../components/ApplicationRegistration";
+import { AccessEndpoints } from "../components/AccessEndpoints";
+import { ConfirmApplicationAction } from "../components/ConfirmApplicationAction";
 import { DeveloperOperations, failureReasonText } from "../components/DeveloperOperations";
 import { NotificationFailures } from "../components/NotificationFailures";
 import { UsageSubscriptions } from "../components/UsageSubscriptions";
 import { MonitoringStatus } from "../components/MonitoringStatus";
+import { useSession } from "../components/SessionGuard";
 import { StatusLabel, type StatusTone } from "../components/StatusLabel";
 import { UtcTime } from "../components/UtcTime";
 import { useHashFilters } from "../hooks/useHashFilters";
@@ -15,6 +20,11 @@ import {
   NOTIFICATION_WINDOW_DAYS,
   type DeveloperMonitoring,
 } from "../lib/developerApi";
+import {
+  terminateDeployment,
+  terminateInstance,
+  unregisterApplication,
+} from "../lib/applicationManagement";
 import {
   APP_HEALTH_ORDER,
   attentionAlerts,
@@ -30,6 +40,7 @@ import {
   type ApplicationSummary,
   type AttentionAlert,
   type MonitoredInstance,
+  type MonitoringFilters,
 } from "../lib/developerMonitoring";
 import type { FailureReason } from "../types/developerApi";
 
@@ -50,6 +61,79 @@ const instanceLabels: Partial<Record<string, { label: string; tone: StatusTone }
 
 const plural = (count: number, noun: string) =>
   `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
+
+function FilterChips({
+  filters,
+  apps,
+  zones,
+  onRemove,
+  onClear,
+}: {
+  filters: MonitoringFilters;
+  apps: { appId: string; name: string }[];
+  zones: { edgeCloudZoneId: string; edgeCloudZoneName: string }[];
+  onRemove: (key: keyof MonitoringFilters) => void;
+  onClear: () => void;
+}) {
+  const chips: { key: keyof MonitoringFilters; label: string; value: string }[] = [];
+  if (filters.app)
+    chips.push({
+      key: "app",
+      label: "Application",
+      value: apps.find((app) => app.appId === filters.app)?.name ?? filters.app,
+    });
+  if (filters.operator) chips.push({ key: "operator", label: "Operator", value: filters.operator });
+  if (filters.zone)
+    chips.push({
+      key: "zone",
+      label: "Zone",
+      value:
+        zones.find((zone) => zone.edgeCloudZoneId === filters.zone)?.edgeCloudZoneName ??
+        filters.zone,
+    });
+  if (filters.health)
+    chips.push({
+      key: "health",
+      label: "Status",
+      value: healthLabels[filters.health as AppHealth]?.label ?? filters.health,
+    });
+  if (chips.length === 0) return null;
+  return (
+    <div
+      className="mt-3 flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Active filters"
+    >
+      <ul className="flex flex-wrap gap-2">
+        {chips.map(({ key, label, value }) => (
+          <li key={key}>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700"
+              aria-label={`Remove ${label} filter: ${value}`}
+              onClick={() => onRemove(key)}
+            >
+              {label}: {value}
+              <span aria-hidden="true">×</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="text-button" onClick={onClear}>
+        Clear all
+      </button>
+    </div>
+  );
+}
+
+function ActivityDetails({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="section-disclosure activity-details mt-2">
+      <summary className="activity-summary">{summary}</summary>
+      {children}
+    </details>
+  );
+}
 
 function Filter({
   label,
@@ -184,7 +268,15 @@ function ApplicationsTable({
   );
 }
 
-function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
+function ApplicationDetails({
+  summary,
+  canManage,
+  onChanged,
+}: {
+  summary: ApplicationSummary;
+  canManage: boolean;
+  onChanged: () => void;
+}) {
   const appId = summary.app.appId;
   const usage = useMonitoringEndpoint(`developer-live:${appId}`, (signal) =>
     loadDeveloperUsage(appId, signal),
@@ -199,7 +291,7 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
           </h2>
           <button
             type="button"
-            className="secondary-button"
+            className="text-button"
             onClick={usage.refresh}
             disabled={usage.loading || usage.refreshing || usage.checking}
           >
@@ -208,7 +300,7 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
         </div>
         <MonitoringStatus label="application consumption" endpoint={usage} />
         {totals && (
-          <dl className="metric-summary mt-3">
+          <dl className="metric-summary mt-3" aria-label="Application totals">
             {resourceKeys.map((metric) => (
               <div key={metric}>
                 <dt className="metric-title">{historicalMetrics[metric].name}</dt>
@@ -242,21 +334,53 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                   <th scope="col">Status</th>
                   <th scope="col">Operator</th>
                   <th scope="col">Zone</th>
+                  <th scope="col">Access endpoints</th>
                   <th scope="col">CPU</th>
                   <th scope="col">Memory</th>
+                  {canManage && <th scope="col">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {summary.instances.map((instance) => {
                   const row = usage.data?.instances[instance.appInstanceId.toLowerCase()];
-                  const matches = row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  const hasReading =
+                    row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  const operatorId = hasReading ? row.operator_id : null;
+                  const deployment = summary.deployments.find((item) =>
+                    item.appInstances.includes(instance.appInstanceId),
+                  );
                   return (
                     <tr key={instance.appInstanceId}>
                       <th scope="row">
                         {instance.name}
                         <details className="identifier-disclosure">
-                          <summary>Instance ID</summary>
-                          <code>{instance.appInstanceId}</code>
+                          <summary>Technical details</summary>
+                          <dl className="identifier-details">
+                            <div>
+                              <dt>Instance ID</dt>
+                              <dd>
+                                <code>{instance.appInstanceId}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Application ID</dt>
+                              <dd>
+                                <code>{instance.appId}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Zone ID</dt>
+                              <dd>
+                                <code>{instance.edgeCloudZoneId ?? "Not placed"}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Operator ID</dt>
+                              <dd>
+                                <code>{operatorId ?? "Unavailable"}</code>
+                              </dd>
+                            </div>
+                          </dl>
                         </details>
                       </th>
                       <td>
@@ -267,9 +391,16 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                           })}
                         />
                       </td>
-                      <td>{matches && row.operator_id ? row.operator_id : instance.operator}</td>
+                      <td>{operatorId ?? instance.operator}</td>
                       <td>{instance.zoneName}</td>
-                      {matches && row.reason === "remote_or_unverified_zone" ? (
+                      <td>
+                        {instance.componentEndpointInfo?.length ? (
+                          <AccessEndpoints endpoints={instance.componentEndpointInfo} />
+                        ) : (
+                          "Not available"
+                        )}
+                      </td>
+                      {hasReading && row.reason === "remote_or_unverified_zone" ? (
                         <td colSpan={2}>Unavailable · Remote or unverified zone</td>
                       ) : (
                         resourceKeys.map((metric) => (
@@ -279,11 +410,30 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
                             ) : (
                               <MeasurementValue
                                 metric={metric}
-                                item={matches ? row.readings[0]?.[metric] : undefined}
+                                item={hasReading ? row.readings[0]?.[metric] : undefined}
                               />
                             )}
                           </td>
                         ))
+                      )}
+                      {canManage && (
+                        <td>
+                          {deployment ? (
+                            <span className="text-xs text-zinc-600">
+                              Terminate with {deployment.appDeploymentName}
+                            </span>
+                          ) : (
+                            <ConfirmApplicationAction
+                              action="terminate-instance"
+                              label="Terminate Instance"
+                              confirmation={`Terminate ${instance.name}? The workload will stop.`}
+                              acceptedMessage="Termination requested. This Instance remains listed until OEG confirms it is gone."
+                              disabled={instance.status === "terminating"}
+                              onRun={(signal) => terminateInstance(instance.appInstanceId, signal)}
+                              onSettled={onChanged}
+                            />
+                          )}
+                        </td>
                       )}
                     </tr>
                   );
@@ -293,23 +443,35 @@ function ApplicationDetails({ summary }: { summary: ApplicationSummary }) {
           </div>
         )}
       </section>
-      <ApplicationHistory summary={summary} />
       {summary.deployments.length > 0 && (
         <section className="mt-8" aria-labelledby="deployments-title">
           <h2 id="deployments-title" className="section-title">
             Deployments
           </h2>
-          <ul className="mt-2 space-y-1 text-sm">
+          <ul className="mt-2 space-y-3 text-sm">
             {summary.deployments.map((deployment) => (
-              <li key={deployment.appDeploymentId}>
-                <span className="font-medium">{deployment.appDeploymentName}</span> ·{" "}
-                {plural(deployment.edgeCloudZones.length, "zone")} ·{" "}
-                {plural(deployment.appInstances.length, "instance")}
+              <li key={deployment.appDeploymentId} className="flex flex-wrap items-center gap-3">
+                <span>
+                  <span className="font-medium">{deployment.appDeploymentName}</span> ·{" "}
+                  {plural(deployment.edgeCloudZones.length, "zone")} ·{" "}
+                  {plural(deployment.appInstances.length, "instance")}
+                </span>
+                {canManage && (
+                  <ConfirmApplicationAction
+                    action="terminate-deployment"
+                    label="Terminate Deployment"
+                    confirmation={`Terminate ${deployment.appDeploymentName} and all of its Instances?`}
+                    acceptedMessage="Termination requested. This Deployment remains listed until OEG confirms it is gone."
+                    onRun={(signal) => terminateDeployment(deployment.appDeploymentId, signal)}
+                    onSettled={onChanged}
+                  />
+                )}
               </li>
             ))}
           </ul>
         </section>
       )}
+      <ApplicationHistory summary={summary} />
     </>
   );
 }
@@ -330,8 +492,22 @@ export function ApplicationsPage({ appId }: { appId: string }) {
   const { data, error, updatedAt } = endpoint;
   const view = data && present(data);
   const selected = view?.summaries.find(({ app }) => app.appId.toLowerCase() === appId);
+  const user = useSession();
+  const canManage = user.roles.includes("app-provider");
+  const [registering, setRegistering] = useState(false);
+  const [deploying, setDeploying] = useState(false);
 
-  const header = (title: string, details: ReactNode) => (
+  useEffect(() => {
+    setRegistering(false);
+    setDeploying(false);
+  }, [appId]);
+
+  const header = (
+    title: string,
+    details: ReactNode,
+    actions?: ReactNode,
+    { actionsLabel }: { actionsLabel?: string } = {},
+  ) => (
     <header className="page-header">
       <div>
         {appId && (
@@ -350,25 +526,29 @@ export function ApplicationsPage({ appId }: { appId: string }) {
           <MonitoringStatus label="your applications" endpoint={endpoint} />
         )}
       </div>
-      <button
-        type="button"
-        className="secondary-button"
-        disabled={endpoint.checking || endpoint.loading || endpoint.refreshing}
-        onClick={endpoint.refresh}
+      <div
+        className="flex flex-wrap items-start gap-2"
+        role={actionsLabel ? "group" : undefined}
+        aria-label={actionsLabel}
       >
-        Refresh
-      </button>
+        {actions}
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={endpoint.checking || endpoint.loading || endpoint.refreshing}
+          onClick={endpoint.refresh}
+        >
+          Refresh
+        </button>
+      </div>
     </header>
   );
-  const notifications = (forApp: string) => {
+  const notifications = (forApp: string, collapsible = false) => {
     const failures = data?.notifications?.filter(
       (item) => !forApp || item.app_id?.toLowerCase() === forApp.toLowerCase(),
     );
-    return (
-      <section className="mt-8 pb-10" aria-labelledby="notifications-title">
-        <h2 id="notifications-title" className="section-title">
-          Failed notifications
-        </h2>
+    const body = (
+      <>
         <p className="mt-1 text-sm text-zinc-600">
           Status notifications the platform could not deliver to your endpoints in the last{" "}
           {NOTIFICATION_WINDOW_DAYS} days.
@@ -383,6 +563,41 @@ export function ApplicationsPage({ appId }: { appId: string }) {
         ) : (
           <NotificationFailures failures={failures} showApplication={!forApp} />
         )}
+      </>
+    );
+    if (collapsible) {
+      return (
+        <section className="mt-8 pb-10" aria-labelledby="notifications-title">
+          <h2 id="notifications-title" className="section-title">
+            Failed notifications
+          </h2>
+          {!failures ? (
+            <p role="status" className="mt-2 text-sm text-amber-900">
+              Failed notifications could not be loaded. The rest of the page is not affected.
+              Refresh to try again.
+            </p>
+          ) : failures.length === 0 ? (
+            <p className="mt-2 text-sm">Every notification was delivered.</p>
+          ) : (
+            <ActivityDetails
+              summary={`Show ${plural(failures.length, "undelivered notification")}`}
+            >
+              <p className="mt-1 text-sm text-zinc-600">
+                Status notifications the platform could not deliver to your endpoints in the last{" "}
+                {NOTIFICATION_WINDOW_DAYS} days.
+              </p>
+              <NotificationFailures failures={failures} showApplication={!forApp} />
+            </ActivityDetails>
+          )}
+        </section>
+      );
+    }
+    return (
+      <section className="mt-8 pb-10" aria-labelledby="notifications-title">
+        <h2 id="notifications-title" className="section-title">
+          Failed notifications
+        </h2>
+        {body}
       </section>
     );
   };
@@ -396,6 +611,12 @@ export function ApplicationsPage({ appId }: { appId: string }) {
   if (appId) {
     const operations =
       view?.operations.filter((item) => item.app_id?.toLowerCase() === appId) ?? [];
+    const partiallyCompleted = operations.some(
+      (item) => item.operation_type === "deploy" && item.status === "PARTIALLY_COMPLETED",
+    );
+    const unregisterBlocked =
+      selected !== undefined &&
+      (selected.instances.length > 0 || selected.deployments.length > 0);
     return (
       <>
         {header(
@@ -411,11 +632,52 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               </p>
             )
           ),
+          selected && canManage ? (
+            <>
+              {!deploying && (
+                <button type="button" className="primary-button" onClick={() => setDeploying(true)}>
+                  Deploy
+                </button>
+              )}
+              <div>
+                <ConfirmApplicationAction
+                  action="unregister"
+                  label="Unregister Application"
+                  confirmation={`Unregister ${selected.app.name}? Past operation history will remain available.`}
+                  acceptedMessage="Unregistration requested. Refresh Applications to confirm the registration is gone."
+                  disabled={unregisterBlocked || deploying}
+                  triggerClassName="text-button quiet-danger-button"
+                  onRun={(signal) => unregisterApplication(selected.app.appId, signal)}
+                  onSettled={endpoint.refresh}
+                />
+                {unregisterBlocked && (
+                  <p className="mt-1 max-w-xs text-xs text-zinc-600">
+                    Terminate all Instances and Deployments, then wait until they are no longer
+                    listed before unregistering.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : null,
+          { actionsLabel: "Application page actions" },
         )}
         {selected && (
           <>
-            <ApplicationDetails key={selected.app.appId} summary={selected} />
-            <section className="mt-8" aria-labelledby="operations-title">
+            {canManage && deploying && (
+              <ApplicationDeployment
+                app={{ appId: selected.app.appId, name: selected.app.name }}
+                zones={data ? data.zones : null}
+                onAccepted={endpoint.refresh}
+                onCancel={() => setDeploying(false)}
+              />
+            )}
+            <ApplicationDetails
+              key={selected.app.appId}
+              summary={selected}
+              canManage={canManage}
+              onChanged={endpoint.refresh}
+            />
+            <section className="mt-8 pb-10" aria-labelledby="operations-title">
               <h2 id="operations-title" className="section-title">
                 Recent operations
               </h2>
@@ -424,11 +686,20 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               ) : operations.length === 0 ? (
                 <p className="mt-2 text-sm">No operations recorded for this application.</p>
               ) : (
-                <DeveloperOperations
-                  operations={operations}
-                  now={updatedAt}
-                  showApplication={false}
-                />
+                <>
+                  <DeveloperOperations
+                    operations={operations}
+                    now={updatedAt}
+                    showApplication={false}
+                  />
+                  {partiallyCompleted && (
+                    <p className="mt-3 text-sm text-amber-900" role="status">
+                      Some Instances of this Deployment could not be started. Instances that did
+                      start remain running; nothing was rolled back. Deploy again to the Zones that
+                      failed.
+                    </p>
+                  )}
+                </>
               )}
             </section>
             <UsageSubscriptions appId={selected.app.appId} />
@@ -454,6 +725,31 @@ export function ApplicationsPage({ appId }: { appId: string }) {
     active,
   );
   const operators = [...new Set(view?.instances.map(({ operator }) => operator))].sort();
+  const operationsSection = (
+    <section className="mt-8 pb-10" aria-labelledby="operations-title">
+      <h2 id="operations-title" className="section-title">
+        Recent operations
+      </h2>
+      {data?.activity === null ? (
+        activityUnavailable
+      ) : operations.length === 0 ? (
+        <p className="mt-2 text-sm">
+          {active
+            ? "No operations match these filters."
+            : "No deployments, scalings or terminations yet."}
+        </p>
+      ) : (
+        <>
+          <ActivityDetails summary={`Show ${plural(operations.length, "operation")}`}>
+            <DeveloperOperations operations={operations} now={updatedAt} />
+          </ActivityDetails>
+          <p className="mt-6 text-xs text-zinc-600">
+            Open an application to compare CPU and memory usage across its instances.
+          </p>
+        </>
+      )}
+    </section>
+  );
 
   return (
     <>
@@ -462,105 +758,114 @@ export function ApplicationsPage({ appId }: { appId: string }) {
         <p className="mt-1.5 text-sm text-zinc-600">
           Status of your applications on every operator they run on.
         </p>,
+        canManage && !registering ? (
+          <button type="button" className="primary-button" onClick={() => setRegistering(true)}>
+            Register application
+          </button>
+        ) : null,
       )}
-      {data && data.apps.length === 0 && (
-        <p className="empty-table mt-6">You have no applications registered yet.</p>
-      )}
-      {data && data.apps.length > 0 && (
+      {registering ? (
+        canManage && (
+          <ApplicationRegistration
+            zones={data ? data.zones : null}
+            onExit={() => {
+              setRegistering(false);
+              endpoint.refresh();
+            }}
+            onRegistered={endpoint.refresh}
+          />
+        )
+      ) : (
         <>
-          <div className="zone-filters application-filters mt-6">
-            <Filter
-              label="Application"
-              value={filters.app}
-              options={data.apps.map((app) => [app.appId, app.name])}
-              onChange={(app) => update({ ...filters, app })}
-            />
-            <Filter
-              label="Operator"
-              value={filters.operator}
-              options={operators.map((operator) => [operator, operator])}
-              onChange={(operator) => update({ ...filters, operator })}
-            />
-            <Filter
-              label="Zone"
-              value={filters.zone}
-              options={data.zones.map((zone) => [zone.edgeCloudZoneId, zone.edgeCloudZoneName])}
-              onChange={(zone) => update({ ...filters, zone })}
-            />
-            <Filter
-              label="Status"
-              value={filters.health}
-              options={APP_HEALTH_ORDER.map((health) => [health, healthLabels[health].label])}
-              onChange={(health) => update({ ...filters, health })}
-            />
-            <button
-              type="button"
-              className="text-button"
-              disabled={!active}
-              onClick={() => update(NO_FILTERS)}
-            >
-              Reset filters
-            </button>
-          </div>
-
-          <dl className="metric-summary mt-3">
-            {[
-              ["Applications deployed", `${totals.deployedApplications} of ${totals.applications}`],
-              ["Instances running", `${totals.readyInstances} of ${totals.totalInstances}`],
-              ["Failed instances", totals.failedInstances.toLocaleString()],
-              ["Instances in progress", totals.inProgressInstances.toLocaleString()],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="metric-title">{label}</dt>
-                <dd className="metric-value">{value}</dd>
-              </div>
-            ))}
-          </dl>
-
-          {(failed.length > 0 || alerts.length > 0) && (
-            <Attention
-              instances={failed}
-              reasons={failureReasons(view?.operations ?? [])}
-              alerts={alerts}
-            />
+          {data && data.apps.length === 0 && (
+            <>
+              <p className="empty-table mt-6">You have no applications registered yet.</p>
+              {operationsSection}
+            </>
           )}
+          {data && data.apps.length > 0 && (
+            <>
+              <div className="zone-filters application-filters mt-6">
+                <Filter
+                  label="Application"
+                  value={filters.app}
+                  options={data.apps.map((app) => [app.appId, app.name])}
+                  onChange={(app) => update({ ...filters, app })}
+                />
+                <Filter
+                  label="Operator"
+                  value={filters.operator}
+                  options={operators.map((operator) => [operator, operator])}
+                  onChange={(operator) => update({ ...filters, operator })}
+                />
+                <Filter
+                  label="Zone"
+                  value={filters.zone}
+                  options={data.zones.map((zone) => [zone.edgeCloudZoneId, zone.edgeCloudZoneName])}
+                  onChange={(zone) => update({ ...filters, zone })}
+                />
+                <Filter
+                  label="Status"
+                  value={filters.health}
+                  options={APP_HEALTH_ORDER.map((health) => [health, healthLabels[health].label])}
+                  onChange={(health) => update({ ...filters, health })}
+                />
+              </div>
+              <FilterChips
+                filters={filters}
+                apps={data.apps}
+                zones={data.zones}
+                onRemove={(key) => update({ ...filters, [key]: "" })}
+                onClear={() => update(NO_FILTERS)}
+              />
 
-          <section className="mt-8" aria-labelledby="applications-title">
-            <h2 id="applications-title" className="section-title">
-              Your applications
-            </h2>
-            {active && (
-              <p className="mt-1 text-sm text-zinc-600" role="status">
-                {visible.length} of {plural(data.apps.length, "application")}
-              </p>
-            )}
-            {visible.length === 0 ? (
-              <p className="empty-table mt-3">No applications match these filters.</p>
-            ) : (
-              <ApplicationsTable summaries={visible} search={search} />
-            )}
-          </section>
+              <dl className="metric-summary mt-6">
+                {[
+                  [
+                    "Applications deployed",
+                    `${totals.deployedApplications} of ${totals.applications}`,
+                  ],
+                  ["Instances running", `${totals.readyInstances} of ${totals.totalInstances}`],
+                  ["Failed instances", totals.failedInstances.toLocaleString()],
+                  ["Instances in progress", totals.inProgressInstances.toLocaleString()],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="metric-title">{label}</dt>
+                    <dd className="metric-value">{value}</dd>
+                  </div>
+                ))}
+              </dl>
 
-          <section className="mt-8" aria-labelledby="operations-title">
-            <h2 id="operations-title" className="section-title">
-              Recent operations
-            </h2>
-            {data.activity === null ? (
-              activityUnavailable
-            ) : operations.length === 0 ? (
-              <p className="mt-2 text-sm">
-                {active
-                  ? "No operations match these filters."
-                  : "No deployments, scalings or terminations yet."}
-              </p>
-            ) : (
-              <DeveloperOperations operations={operations} now={updatedAt} />
-            )}
-            <p className="mt-6 text-xs text-zinc-600">
-              Open an application to compare CPU and memory usage across its instances.
-            </p>
-          </section>
-          {notifications(filters.app)}
+              {(failed.length > 0 || alerts.length > 0) && (
+                <Attention
+                  instances={failed}
+                  reasons={failureReasons(view?.operations ?? [])}
+                  alerts={alerts}
+                />
+              )}
+
+              <section className="mt-8" aria-labelledby="applications-title">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 id="applications-title" className="section-title">
+                    Your applications
+                  </h2>
+                  {active && (
+                    <p className="text-sm text-zinc-600" role="status">
+                      {visible.length} of {plural(data.apps.length, "application")}
+                    </p>
+                  )}
+                </div>
+                {visible.length === 0 ? (
+                  <p className="empty-table mt-3">No applications match these filters.</p>
+                ) : (
+                  <ApplicationsTable summaries={visible} search={search} />
+                )}
+              </section>
+
+              {operationsSection}
+            </>
+          )}
+          {notifications(filters.app, true)}
         </>
       )}
     </>

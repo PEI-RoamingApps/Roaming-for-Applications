@@ -7,24 +7,28 @@ export async function oegRequest(
   signal: AbortSignal,
   body?: unknown,
 ): Promise<unknown> {
-  const response = await fetch(url, {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const init: RequestInit = {
     method,
     mode: "same-origin",
     credentials: "same-origin",
-    headers:
-      body === undefined
-        ? { Accept: "application/json" }
-        : { Accept: "application/json", "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers,
     signal,
-  });
-  if (response.status === 204) return null;
-  if (response.ok) return response.json();
-  let problem: unknown;
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, init);
+  if (response.ok) {
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+  let responseBody: unknown;
   try {
-    problem = await response.json();
+    responseBody = await response.json();
   } catch (error) {
     if (signal.aborted) throw error;
   }
-  throw new MonitoringApiError(response, problem);
+  throw new MonitoringApiError(response, responseBody);
 }

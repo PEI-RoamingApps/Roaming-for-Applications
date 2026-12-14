@@ -13,6 +13,17 @@ export interface AppInstance {
   edgeCloudZoneId: string | null;
   /** ready, instantiating, failed, terminating or unknown; newer values can appear. */
   status: string;
+  componentEndpointInfo?: ComponentEndpointInfo[];
+}
+
+export interface ComponentEndpointInfo {
+  interfaceId: string;
+  accessPoints: {
+    port: number;
+    fqdn?: string;
+    ipv4Addresses?: string[];
+    ipv6Addresses?: string[];
+  };
 }
 
 export interface AppDeployment {
@@ -27,6 +38,9 @@ export interface EdgeCloudZone {
   edgeCloudZoneId: string;
   edgeCloudZoneName: string;
   edgeCloudProvider: string;
+  /** active, inactive or unknown; older OEG answers omit it. */
+  edgeCloudZoneStatus?: string;
+  edgeCloudRegion?: string;
 }
 
 // OEG's developer monitoring API, /platform/v1/developer (snake_case).
