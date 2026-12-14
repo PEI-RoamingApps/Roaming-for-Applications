@@ -351,8 +351,35 @@ function ApplicationDetails({
                       <th scope="row">
                         {instance.name}
                         <details className="identifier-disclosure">
-                          <summary>Instance ID</summary>
-                          <code>{instance.appInstanceId}</code>
+                          <summary>Technical details</summary>
+                          <dl className="identifier-details">
+                            <div>
+                              <dt>Instance ID</dt>
+                              <dd>
+                                <code>{instance.appInstanceId}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Application ID</dt>
+                              <dd>
+                                <code>{instance.appId}</code>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Zone ID</dt>
+                              <dd>
+                                <code>{instance.edgeCloudZoneId ?? "Not placed"}</code>
+                              </dd>
+                            </div>
+                            {matches && row.operator_id && (
+                              <div>
+                                <dt>Operator ID</dt>
+                                <dd>
+                                  <code>{row.operator_id}</code>
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
                         </details>
                       </th>
                       <td>

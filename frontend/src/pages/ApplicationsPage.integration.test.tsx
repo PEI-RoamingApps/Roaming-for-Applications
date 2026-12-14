@@ -327,6 +327,96 @@ it("shows one application with its instances on each operator", async () => {
   expect(table("Instances")).toContain("Operator B");
 });
 
+function instanceRow(root: HTMLElement, name: string) {
+  const shell = root.querySelector('.table-shell[aria-label="Instances"]');
+  return (
+    [...(shell?.querySelectorAll("tbody tr") ?? [])].find((row) =>
+      row.querySelector('th[scope="row"]')?.textContent?.includes(name),
+    ) ?? null
+  );
+}
+
+it("keeps instance details scannable and reveals technical metadata on demand", async () => {
+  const ui = await start(`applications/${appId}`, { ...inventory, [url]: consumption() });
+  const shell = ui.element.querySelector('.table-shell[aria-label="Instances"]');
+  expect(
+    [...(shell?.querySelectorAll("thead th") ?? [])].map((header) => header.textContent),
+  ).toEqual(["Instance", "Status", "Operator", "Zone", "Access endpoints", "CPU", "Memory", "Actions"]);
+
+  const row = instanceRow(ui.element, `${secondId}-name`);
+  expect(row?.textContent).toContain("Running");
+  expect(row?.textContent).toContain("Local provider");
+  expect(row?.textContent).toContain("0.75 vCPU");
+
+  const details = [...(row?.querySelectorAll("details") ?? [])].find(
+    (item) => item.querySelector("summary")?.textContent === "Technical details",
+  );
+  expect(details).not.toBeUndefined();
+  expect(details!.open).toBe(false);
+  expect(details!.textContent).toContain(secondId);
+  expect(details!.textContent).toContain(appId);
+  expect(details!.textContent).toContain(zone);
+
+  await act(async () => details!.querySelector("summary")?.click());
+  expect(details!.open).toBe(true);
+});
+
+it("distinguishes verified, provisional, and unavailable instance readings without showing zero", async () => {
+  const base = consumption();
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: {
+      ...base,
+      instances: {
+        [firstId]: {
+          ...base.instances[firstId],
+          readings: [
+            {
+              ...base.instances[firstId].readings[0],
+              cpu_millicores: metric(250),
+              memory_bytes: metric(null),
+            },
+          ],
+        },
+        [secondId]: {
+          ...base.instances[secondId],
+          readings: [
+            {
+              ...base.instances[secondId].readings[0],
+              cpu_millicores: metric(500, true),
+              memory_bytes: metric(1073741824),
+            },
+          ],
+        },
+      },
+    },
+  });
+  const first = instanceRow(ui.element, `${firstId}-name`)?.textContent ?? "";
+  expect(first).toContain("0.25 vCPU");
+  expect(first).toContain("Verified");
+  expect(first).toContain("Unavailable");
+  expect(first).not.toContain("0 vCPU");
+
+  const second = instanceRow(ui.element, `${secondId}-name`)?.textContent ?? "";
+  expect(second).toContain("0.5 vCPU");
+  expect(second).toContain("Provisional");
+  expect(second).toContain("1 GiB");
+});
+
+it("reports failure feedback when standalone Instance termination cannot be confirmed", async () => {
+  const ui = await start("applications/app-shop", {
+    [`DELETE ${eam}/appinstances/in-3`]: 503,
+  });
+
+  await click(ui.element, "Terminate Instance");
+  await click(ui.element, "Confirm terminate instance");
+
+  expect(ui.element.textContent).toContain(
+    "This request could not be confirmed. Refresh Application details before trying again.",
+  );
+  expect(ui.element.textContent).toContain("in-3-name");
+});
+
 it("groups the application context, freshness, and page actions in the detail header", async () => {
   const { element } = await start("applications/app-video");
   const header = element.querySelector("h1")?.closest("header");

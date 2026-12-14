@@ -296,6 +296,19 @@
     font-size: .75rem;
   }
 
+  .identifier-details {
+    margin-top: .25rem;
+  }
+
+  .identifier-details > div + div {
+    margin-top: .2rem;
+  }
+
+  .identifier-details dt {
+    color: #71717a;
+    font-size: .6875rem;
+  }
+
   .section-disclosure {
     border-block-start: 1px solid #e4e4e7;
   }
