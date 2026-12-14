@@ -993,7 +993,7 @@ it("deploys a just-registered Application to one Zone as an Instance", async () 
   ).toBe(false);
 });
 
-it("shows and copies the access endpoint returned with an Instance", async () => {
+it("shows only the access endpoint returned with an Instance", async () => {
   const ui = await start("applications/app-video", {
     [`${eam}/appinstances`]: [
       {
@@ -1005,12 +1005,10 @@ it("shows and copies the access endpoint returned with an Instance", async () =>
       instance("in-2", "app-video", "zone-b", "failed"),
     ],
   });
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-  expect(ui.element.textContent).toContain("http: 172.18.0.2:31291");
-  await click(ui.element, "Copy endpoint 172.18.0.2:31291");
-  expect(writeText).toHaveBeenCalledWith("172.18.0.2:31291");
+  expect(ui.element.textContent).toContain("172.18.0.2:31291");
+  expect(ui.element.textContent).not.toContain("http:");
+  expect(ui.element.querySelector('button[aria-label^="Copy endpoint"]')).toBeNull();
 });
 
 it("shows an access endpoint returned directly by the single-Zone deployment request", async () => {
@@ -1029,7 +1027,8 @@ it("shows an access endpoint returned directly by the single-Zone deployment req
   await click(ui.element, "Deploy");
 
   expect(ui.element.textContent).toContain("Access endpoints");
-  expect(ui.element.textContent).toContain("http: 192.0.2.9:31291");
+  expect(ui.element.textContent).toContain("192.0.2.9:31291");
+  expect(ui.element.textContent).not.toContain("http:");
   expect(ui.element.textContent).not.toContain("Instances are starting.");
 });
 
