@@ -53,3 +53,31 @@ export interface DeveloperAlert {
   operation_id: string | null;
   first_seen_at: string;
 }
+
+export type NotificationFailureReason =
+  | "http_error"
+  | "timeout"
+  | "unreachable"
+  | "gone"
+  | "credential_expired"
+  | "credential_revoked"
+  | "credential_unusable"
+  | "failed";
+
+/** A notification OEG could not deliver to the developer's sink (issue 6.3). */
+export interface DeveloperNotificationFailure {
+  delivery_id: string;
+  state: "failed" | "gone" | "skipped";
+  reason: NotificationFailureReason;
+  http_status: number | null;
+  attempt: number;
+  /** Null for attempts recorded before OEG kept the time. */
+  attempted_at: string | null;
+  api_family: string;
+  /** Scheme, host, port and path only. */
+  sink: string;
+  operation_id: string;
+  operation_type: string;
+  app_id: string | null;
+  app_name: string | null;
+}

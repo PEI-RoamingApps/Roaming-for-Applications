@@ -64,6 +64,7 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
     partners, federations, `${federations}/fed-ctx-1/history`,
     `${applications}/apps`, `${applications}/appinstances`, `${applications}/deployments`,
     `${applications}/edge-cloud-zones`, `${developer}/alerts`, `${developer}/operations`,
+    `${developer}/notification-failures`,
     `${developer}/applications/${zone}/resource-usage`, `${developer}/applications/${zone}/resource-usage/history`,
     alerts,
   ]) {
@@ -85,6 +86,7 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
     `${partners}/`, `${partners}/${zone}`, `${partners}/all/federations`, `${federations}/fed-ctx-1`,
     `${federations}/fed-ctx-1/zones`, `${federations}/fed-ctx-1/renew/extra`, `${federations}/../renew`,
     `${applications}/apps/${zone}`, `${applications}/clusters`, `${developer}/other`,
+    `${developer}/notification-failures/`, `${developer}/notification-failures/${zone}`,
     `${developer}/applications/all/resource-usage`, `${developer}/applications/${zone}/resource-usage/`,
     `${developer}/applications/${zone}/resource-usage/history/comparison`,
     `${developer}/applications/${zone}/resource-usage/history/extra`,
