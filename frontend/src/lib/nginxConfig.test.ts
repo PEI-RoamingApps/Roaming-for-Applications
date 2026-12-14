@@ -4,12 +4,13 @@ import { expect, it } from 'vitest'
 const config = readFileSync(new URL('../../nginx.conf', import.meta.url), 'utf8')
 const zone = '9b829776-ba2a-41c5-853a-796a4a0fee14'
 
-it('matches only the nine monitoring paths and the exact session path', () => {
+it('matches only the ten monitoring paths and the exact session path', () => {
   const expression = config.match(/location ~ "([^"]+)"/)
   expect(expression).not.toBeNull()
   const monitoringPath = new RegExp(expression![1])
   const allowed = [
     '/zones',
+    '/zones/capacity',
     '/federation',
     `/zones/${zone}/resource-usage`,
     `/zones/${zone}/node-resource-usage`,
@@ -28,6 +29,8 @@ it('matches only the nine monitoring paths and the exact session path', () => {
     '/api/oeg/platform/v1/monitoring/federation-extra',
     '/api/oeg/platform/v1/monitoring/zones/all/resource-usage',
     `/api/oeg/platform/v1/monitoring/zones/${zone}/other`,
+    '/api/oeg/platform/v1/monitoring/zones/capacity/extra',
+    `/api/oeg/platform/v1/monitoring/zones/${zone}/capacity`,
     `/api/oeg/platform/v1/monitoring/zones/${zone}/resource-usage/history/comparison/extra`,
   ]) expect(monitoringPath.test(path)).toBe(false)
   expect(config).toContain('location = /api/auth/me {')

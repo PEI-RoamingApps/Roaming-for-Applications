@@ -1,6 +1,16 @@
 import { monitoringApi } from "./monitoringApi";
-import { parseCurrentUsage, parseMonitoringScope, parseNodeUsage } from "./monitoringValidation";
-import type { CurrentUsage, MonitoringScope, NodeUsage } from "../types/monitoringApi";
+import {
+  parseCurrentUsage,
+  parseMonitoringScope,
+  parseNodeUsage,
+  parseZoneCapacityOverview,
+} from "./monitoringValidation";
+import type {
+  CurrentUsage,
+  MonitoringScope,
+  NodeUsage,
+  ZoneCapacityOverview,
+} from "../types/monitoringApi";
 
 // Display units follow docs/ui-principles.md §4.1: vCPU and IEC bytes with one decimal place.
 const resourceNumber = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
@@ -11,6 +21,8 @@ export const loadScope = async (signal: AbortSignal): Promise<MonitoringScope> =
   parseMonitoringScope(await monitoringApi.listZones({ signal }));
 export const loadOperatorUsage = async (signal: AbortSignal): Promise<CurrentUsage> =>
   parseCurrentUsage(await monitoringApi.getOperatorResourceUsage({ signal }));
+export const loadZoneCapacity = async (signal: AbortSignal): Promise<ZoneCapacityOverview> =>
+  parseZoneCapacityOverview(await monitoringApi.listZoneCapacity({ signal }));
 
 export async function loadZoneUsage(zoneId: string, signal: AbortSignal) {
   return parseCurrentUsage(await monitoringApi.getZoneResourceUsage(zoneId, { signal }), {

@@ -224,6 +224,39 @@ export interface NodeUsageResponse {
   nodes: NodeUsage[]
 }
 
+export type ZoneCapacityStatus = 'ok' | 'warning' | 'overloaded' | 'unknown'
+
+export interface ResourceCapacity {
+  total: number
+  allocated: number
+  available: number
+}
+
+/** SRM capacity of one zone: allocatable CPU and memory against what pod requests reserve. */
+export interface ZoneCapacity {
+  zone_id: string
+  zone_ref: string
+  zone_name: string
+  status: ZoneCapacityStatus
+  /** Larger of the CPU and memory allocated shares, as a fraction. */
+  utilization: number
+  /** Optional so an older SRM without a warning threshold still parses. */
+  warning_threshold?: number | null
+  overloaded_threshold: number
+  cpu_millicores: ResourceCapacity
+  /** Decimal megabytes (1 MB = 1,000,000 bytes). */
+  memory_mb: ResourceCapacity
+  nodes_reported: number
+  nodes_counted: number
+  complete: boolean
+  reason?: string | null
+  updated_at: MonitoringTimestamp
+}
+
+export interface ZoneCapacityOverview {
+  zones: ZoneCapacity[]
+}
+
 export interface StatisticValues {
   min: number | null
   avg: number | null

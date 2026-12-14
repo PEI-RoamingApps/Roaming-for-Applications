@@ -7,6 +7,7 @@ import type {
   HistoricalUsage,
   MonitoringScope,
   NodeUsageResponse,
+  ZoneCapacityOverview,
 } from '../types/monitoringApi'
 
 const BASE_URL = '/api/oeg/platform/v1/monitoring'
@@ -86,6 +87,10 @@ export const monitoringApi = {
 
   getFederationInventory(options?: MonitoringRequestOptions): Promise<FederationMonitoringInventory> {
     return get('/federation', options)
+  },
+
+  listZoneCapacity(options?: MonitoringRequestOptions): Promise<ZoneCapacityOverview> {
+    return get('/zones/capacity', options)
   },
 
   async getZoneResourceUsage(
