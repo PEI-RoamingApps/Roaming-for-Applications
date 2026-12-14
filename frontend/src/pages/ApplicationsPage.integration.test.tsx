@@ -223,7 +223,7 @@ it("puts failing applications first and explains each failure once", async () =>
   expect(table("Recent operations")).toContain("1 min 5 s");
 });
 
-it("filters by operator, keeps the filter in the address, and resets it", async () => {
+it("filters by operator, keeps the filter in the address, and clears it", async () => {
   const { element, table } = await start("applications?operator=Operator+B");
   expect(table("Applications")).toContain("Video");
   expect(table("Applications")).not.toContain("Shop");
@@ -231,12 +231,79 @@ it("filters by operator, keeps the filter in the address, and resets it", async 
   expect(
     element.querySelector('a[href="#/applications/app-video?operator=Operator+B"]'),
   ).not.toBeNull();
-  const reset = [...element.querySelectorAll("button")].find(
-    (button) => button.textContent === "Reset filters",
-  );
-  await act(async () => reset?.click());
+  await click(element, "Clear all");
   expect(window.location.hash).toBe("#/applications");
   expect(table("Applications")).toContain("Shop");
+});
+
+it("shows active filters as removable chips and clears them all", async () => {
+  const { element, table } = await start("applications?operator=Operator+B&health=attention");
+  const chips = () => element.querySelector('[aria-label="Active filters"]');
+  expect(chips()?.textContent).toContain("Operator: Operator B");
+  expect(chips()?.textContent).toContain("Status: Needs attention");
+
+  await click(element, "Remove Operator filter: Operator B");
+  expect(window.location.hash).toBe("#/applications?health=attention");
+  expect(chips()?.textContent).not.toContain("Operator: Operator B");
+  expect(table("Applications")).toContain("Video");
+  expect(table("Applications")).not.toContain("Shop");
+
+  await click(element, "Clear all");
+  expect(window.location.hash).toBe("#/applications");
+  expect(chips()).toBeNull();
+  expect(table("Applications")).toContain("Shop");
+});
+
+it("explains when no applications match the filters", async () => {
+  const { element } = await start("applications?operator=Nobody");
+  expect(element.textContent).toContain("0 of 2 applications");
+  expect(element.textContent).toContain("No applications match these filters.");
+});
+
+it("keeps list filters when opening an application and returning", async () => {
+  const { element, table } = await start("applications?operator=Operator+B");
+  const open = element.querySelector('a[href="#/applications/app-video?operator=Operator+B"]');
+  expect(open).not.toBeNull();
+  await act(async () => {
+    window.history.replaceState(null, "", "#/applications/app-video?operator=Operator+B");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(element.querySelector("h1")?.textContent).toBe("Video");
+
+  const back = element.querySelector('a[href="#/applications?operator=Operator+B"]');
+  expect(back).not.toBeNull();
+  await act(async () => {
+    window.history.replaceState(null, "", "#/applications?operator=Operator+B");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(table("Applications")).toContain("Video");
+  expect(table("Applications")).not.toContain("Shop");
+});
+
+function disclosure(root: HTMLElement, title: string) {
+  return [...root.querySelectorAll("details")].find((item) =>
+    item.querySelector("summary")?.textContent?.includes(title),
+  );
+}
+
+it("keeps recent operations and failed notifications collapsed with counts until opened", async () => {
+  const { element, table } = await start("applications");
+  const operations = disclosure(element, "Recent operations");
+  expect(operations?.open).toBe(false);
+  expect(operations?.querySelector("summary")?.textContent).toContain("2 operations");
+  const notifications = disclosure(element, "Failed notifications");
+  expect(notifications?.open).toBe(false);
+  expect(notifications?.querySelector("summary")?.textContent).toContain(
+    "2 undelivered notifications",
+  );
+
+  await act(async () => operations?.querySelector("summary")?.click());
+  expect(operations?.open).toBe(true);
+  expect(table("Recent operations")).toContain("1 min 5 s");
+
+  await act(async () => notifications?.querySelector("summary")?.click());
+  expect(notifications?.open).toBe(true);
+  expect(table("Failed notifications")).toContain("HTTP 503");
 });
 
 it("shows one application with its instances on each operator", async () => {

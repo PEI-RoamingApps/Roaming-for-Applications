@@ -306,6 +306,24 @@
     font-weight: 550;
   }
 
+  .activity-disclosure {
+    border-block-start: 1px solid #e4e4e7;
+  }
+
+  .activity-disclosure > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .75rem;
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+  }
+
+  .activity-disclosure[open] > summary {
+    margin-block-end: .25rem;
+  }
+
   .monitoring-warning {
     border: 1px solid #d7bd87;
     background: #fdf8ed;
