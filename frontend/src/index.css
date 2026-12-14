@@ -296,6 +296,19 @@
     font-size: .75rem;
   }
 
+  .identifier-details {
+    margin-top: .25rem;
+  }
+
+  .identifier-details > div + div {
+    margin-top: .2rem;
+  }
+
+  .identifier-details dt {
+    color: #71717a;
+    font-size: .6875rem;
+  }
+
   .section-disclosure {
     border-block-start: 1px solid #e4e4e7;
   }
@@ -304,6 +317,13 @@
     padding-block: .65rem;
     font-size: .875rem;
     font-weight: 550;
+  }
+
+  .activity-summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    cursor: pointer;
   }
 
   .monitoring-warning {
@@ -382,7 +402,7 @@
 
   .text-button {
     display: inline-flex;
-    min-height: 40px;
+    min-height: 44px;
     align-items: center;
     gap: .35rem;
     border-radius: .35rem;
@@ -586,6 +606,22 @@
   .primary-button:disabled {
     cursor: not-allowed;
     opacity: .6;
+  }
+
+  /* Destructive actions stay distinct from the primary action but quieter (§9.1). */
+  .quiet-danger-button {
+    color: #b91c1c;
+  }
+
+  .quiet-danger-button:hover {
+    color: #991b1b;
+    text-decoration: underline;
+  }
+
+  .quiet-danger-button:disabled {
+    color: #7f1d1d;
+    opacity: .55;
+    text-decoration: none;
   }
 
   /* Data state: icon + text + colour (docs/ui-principles.md §5.1, §6.1). */

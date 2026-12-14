@@ -7,11 +7,12 @@ import type {
   DeveloperOperation,
   EdgeCloudZone,
 } from "../types/developerApi";
+import { parseComponentEndpointInfo } from "./applicationEndpoints";
 import { MonitoringApiError } from "./monitoringApi";
 import { awareTimestamp, MonitoringValidationError, object, text } from "./monitoringValidation";
 import { oegRequest } from "./oegRequest";
 
-const APPLICATIONS_URL = "/api/oeg/edge-application-management/v0.1alpha1";
+export const APPLICATIONS_URL = "/api/oeg/edge-application-management/v0.1alpha1";
 const DEVELOPER_URL = "/api/oeg/platform/v1/developer";
 const ALERT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const NOTIFICATION_WINDOW_DAYS = 7;
@@ -171,9 +172,21 @@ export async function loadDeveloperMonitoring(signal: AbortSignal): Promise<Deve
   const read = (path: string) => oegRequest("GET", `${APPLICATIONS_URL}${path}`, signal);
   const [apps, instances, deployments, zones, activity, notifications] = await Promise.all([
     read("/apps").then((body) => rows<Application>(body, "application", ["appId", "name"])),
-    read("/appinstances").then((body) =>
-      rows<AppInstance>(body, "instance", ["appInstanceId", "appId", "name", "status"]),
-    ),
+    read("/appinstances").then((body) => {
+      const instances = rows<AppInstance>(body, "instance", [
+        "appInstanceId",
+        "appId",
+        "name",
+        "status",
+      ]);
+      for (const instance of instances) {
+        instance.componentEndpointInfo = parseComponentEndpointInfo(
+          instance.componentEndpointInfo,
+          "instance.componentEndpointInfo",
+        );
+      }
+      return instances;
+    }),
     loadDeployments(signal),
     read("/edge-cloud-zones").then((body) =>
       rows<EdgeCloudZone>(body, "zone", ["edgeCloudZoneId", "edgeCloudZoneName"]),
