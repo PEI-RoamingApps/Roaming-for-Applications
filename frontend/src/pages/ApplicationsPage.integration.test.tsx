@@ -3,7 +3,7 @@ import { act } from "react";
 import { expect, it, vi } from "vitest";
 import App from "../App";
 import { SessionGuard } from "../components/SessionGuard";
-import { mount } from "../test/mount";
+import { click, mount } from "../test/mount";
 import { operator, scope, usage } from "../test/monitoringFixtures";
 
 const eam = "/api/oeg/edge-application-management/v0.1alpha1";
@@ -68,14 +68,26 @@ async function start(
     "matchMedia",
     vi.fn(() => ({ matches: true })),
   );
-  const fetchMock = vi.fn<typeof fetch>(async (url) => {
-    const path = String(url).split("?")[0];
-    const reply = replies[path];
+  const requests: { method: string; path: string; body: unknown }[] = [];
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    const path = String(input).split("?")[0];
+    const method = (init?.method ?? "GET").toUpperCase();
+    let body: unknown = null;
+    if (typeof init?.body === "string") {
+      try {
+        body = JSON.parse(init.body);
+      } catch {
+        body = init.body;
+      }
+    }
+    requests.push({ method, path, body });
+    const reply = replies[`${method} ${path}`] ?? replies[path];
     if (typeof reply === "number") return new Response(null, { status: reply });
+    if (reply !== undefined) return Response.json(reply);
     if (path === "/api/auth/me") return Response.json(user);
     if (path.endsWith("/monitoring/zones")) return Response.json(scope);
     if (path.endsWith("/monitoring/operator/resource-usage")) return Response.json(usage);
-    if (path in answers || reply !== undefined) return Response.json(reply ?? answers[path]);
+    if (path in answers) return Response.json(answers[path]);
     return new Response(null, { status: 503 });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -90,7 +102,39 @@ async function start(
   );
   const table = (name: string) =>
     ui.element.querySelector(`.table-shell[aria-label="${name}"]`)?.textContent ?? null;
-  return { ...ui, links, table, paths: () => fetchMock.mock.calls.map(([url]) => String(url)) };
+  return {
+    ...ui,
+    links,
+    table,
+    requests,
+    paths: () => requests.map((request) => request.path),
+  };
+}
+
+function control(root: HTMLElement, label: string): HTMLInputElement | HTMLSelectElement {
+  const field = [...root.querySelectorAll("label")].find(
+    (element) => element.firstChild?.textContent?.trim() === label,
+  );
+  const input = field?.querySelector("input, select, textarea");
+  if (!input) throw new Error(`Missing field: ${label}`);
+  return input as HTMLInputElement | HTMLSelectElement;
+}
+
+async function type(root: HTMLElement, label: string, value: string) {
+  const input = control(root, label) as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+async function choose(root: HTMLElement, label: string, value: string) {
+  const select = control(root, label) as HTMLSelectElement;
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 }
 
 it.each(["", "overview", "federation", "zones/some-zone"])(
@@ -112,7 +156,14 @@ it("keeps operators out of the developer page, and gives both menus to who has b
   const both = await start("applications", {
     user: { ...operator, roles: ["operator", "app-provider"] },
   });
-  expect(both.links).toEqual(["Overview", "Zones", "Federation", "Alerts", "History", "Applications"]);
+  expect(both.links).toEqual([
+    "Overview",
+    "Zones",
+    "Federation",
+    "Alerts",
+    "History",
+    "Applications",
+  ]);
   expect(both.element.querySelector("h1")?.textContent).toBe("Applications");
 });
 
@@ -308,4 +359,317 @@ it("clears the previous developer's readings when the Portal changes subject", a
   });
   expect(ui.element.textContent).not.toContain("0.75 vCPU");
   expect(ui.element.textContent).not.toContain("Owner app");
+});
+
+const registered = { appId: "app-weather", name: "Weather", version: "1.0.0" };
+const withRegistered = [...(answers[`${eam}/apps`] as unknown[]), registered];
+
+it("registers a public application with provider metadata and a generated identifier", async () => {
+  const ui = await start("applications", {
+    [`${eam}/apps`]: withRegistered,
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+  });
+  await click(ui.element, "Register application");
+  expect(ui.element.querySelector("h2")?.textContent).toBe("Register application");
+
+  await type(ui.element, "Application name", "Weather");
+  await type(ui.element, "Application Provider", "Acme_Edge");
+  await type(ui.element, "Image path", "https://charts.example.com/weather:1.2.3");
+  await type(ui.element, "CPU (vCPU)", "2");
+  await type(ui.element, "Memory (GiB)", "4");
+  await type(ui.element, "Component name", "web");
+  await type(ui.element, "Interface ID", "http_if");
+  await type(ui.element, "Port", "8080");
+  await click(ui.element, "Register application");
+
+  const post = ui.requests.find(
+    (request) => request.method === "POST" && request.path === `${eam}/apps`,
+  );
+  expect(post?.body).toEqual({
+    name: "Weather",
+    version: "1.0.0",
+    appProvider: "Acme_Edge",
+    packageType: "HELM",
+    appRepo: { type: "PUBLICREPO", imagePath: "https://charts.example.com/weather:1.2.3" },
+    requiredResources: {
+      infraKind: "kubernetes",
+      isStandalone: true,
+      applicationResources: {
+        cpuPool: {
+          numCPU: 2,
+          memory: 4096,
+          topology: { minNumberOfNodes: 1, minNodeCpu: 2, minNodeMemory: 4096 },
+        },
+      },
+    },
+    componentSpec: [
+      {
+        componentName: "web",
+        networkInterfaces: [
+          {
+            interfaceId: "http_if",
+            protocol: "TCP",
+            port: 8080,
+            visibilityType: "VISIBILITY_EXTERNAL",
+          },
+        ],
+      },
+    ],
+  });
+  expect(ui.element.textContent).toContain("Weather is registered");
+  expect(ui.element.querySelector('a[href="#/applications/app-weather"]')).not.toBeNull();
+  expect(ui.element.textContent).not.toContain("Acme_Edge is registered");
+
+  await click(ui.element, "Finish");
+  expect(ui.element.querySelector("h1")?.textContent).toBe("Applications");
+  expect(ui.table("Applications")).toContain("Weather");
+});
+
+function allControls(root: HTMLElement, label: string) {
+  return [...root.querySelectorAll("label")]
+    .filter((element) => element.firstChild?.textContent?.trim() === label)
+    .map((element) => element.querySelector("input, select, textarea") as HTMLInputElement);
+}
+
+async function fill(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+it("validates the form, keeps entered values, and registers multiple components with advanced resources", async () => {
+  const ui = await start("applications", {
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+  });
+  await click(ui.element, "Register application");
+  await type(ui.element, "Application name", "Weather");
+  await click(ui.element, "Register application");
+
+  expect(ui.element.textContent).toContain("Enter the Application Provider name.");
+  expect(ui.element.textContent).toContain("Enter the public image path.");
+  expect(control(ui.element, "Application name").value).toBe("Weather");
+  expect(ui.requests.some((request) => request.method === "POST")).toBe(false);
+
+  await type(ui.element, "Application Provider", "Acme_Edge");
+  await type(ui.element, "Image path", "https://charts.example.com/weather:1.2.3");
+  await type(ui.element, "CPU (vCPU)", "4");
+  await type(ui.element, "Memory (GiB)", "8");
+  await type(ui.element, "Additional storage (GB, optional)", "20");
+  await type(ui.element, "Minimum nodes", "3");
+  await type(ui.element, "CPU per node (vCPU)", "2");
+  await type(ui.element, "Memory per node (GiB)", "4");
+
+  await click(ui.element, "Add component");
+  const names = allControls(ui.element, "Component name");
+  expect(names).toHaveLength(2);
+  await fill(names[0], "web");
+  await fill(names[1], "worker");
+  const interfaceIds = allControls(ui.element, "Interface ID");
+  const ports = allControls(ui.element, "Port");
+  await fill(interfaceIds[0], "http_if");
+  await fill(interfaceIds[1], "worker_if");
+  await fill(ports[0], "8080");
+  await fill(ports[1], "9000");
+
+  await click(ui.element, "Register application");
+  const post = ui.requests.find(
+    (request) => request.method === "POST" && request.path === `${eam}/apps`,
+  );
+  expect(post?.body).toMatchObject({
+    requiredResources: {
+      applicationResources: {
+        cpuPool: {
+          numCPU: 4,
+          memory: 8192,
+          topology: { minNumberOfNodes: 3, minNodeCpu: 2, minNodeMemory: 4096 },
+        },
+      },
+      additionalStorage: "20GB",
+    },
+    componentSpec: [
+      {
+        componentName: "web",
+        networkInterfaces: [{ interfaceId: "http_if", port: 8080 }],
+      },
+      {
+        componentName: "worker",
+        networkInterfaces: [{ interfaceId: "worker_if", port: 9000 }],
+      },
+    ],
+  });
+});
+
+it("removes added components and interfaces before registering", async () => {
+  const ui = await start("applications", {
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+  });
+  await click(ui.element, "Register application");
+  await click(ui.element, "Add component");
+  await click(ui.element, "Add interface");
+  expect(allControls(ui.element, "Component name")).toHaveLength(2);
+  expect(allControls(ui.element, "Interface ID")).toHaveLength(3);
+  await click(ui.element, "Remove interface");
+  await click(ui.element, "Remove component");
+  expect(allControls(ui.element, "Component name")).toHaveLength(1);
+  expect(allControls(ui.element, "Interface ID")).toHaveLength(1);
+});
+
+async function registerMinimal(root: HTMLElement) {
+  await click(root, "Register application");
+  await type(root, "Application name", "Weather");
+  await type(root, "Application Provider", "Acme_Edge");
+  await type(root, "Image path", "https://charts.example.com/weather:1.2.3");
+  await type(root, "CPU (vCPU)", "2");
+  await type(root, "Memory (GiB)", "4");
+  await type(root, "Component name", "web");
+  await type(root, "Interface ID", "http_if");
+  await type(root, "Port", "8080");
+  await click(root, "Register application");
+}
+
+async function check(root: HTMLElement, label: string) {
+  const input = [...root.querySelectorAll("label")]
+    .find((element) => element.textContent?.trim() === label)
+    ?.querySelector('input[type="checkbox"]');
+  if (!input) throw new Error(`Missing checkbox: ${label}`);
+  await act(async () => (input as HTMLInputElement).click());
+}
+
+it("deploys a just-registered Application to one Zone as an Instance", async () => {
+  const ui = await start("applications", {
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+    [`POST ${eam}/appinstances`]: { appInstanceId: "in-weather" },
+  });
+  await registerMinimal(ui.element);
+  expect(
+    ui.requests.some(
+      (request) => request.method === "POST" && request.path === `${eam}/appinstances`,
+    ),
+  ).toBe(false);
+
+  await click(ui.element, "Deploy now");
+  await check(ui.element, "Aveiro");
+  await click(ui.element, "Deploy");
+
+  const post = ui.requests.find(
+    (request) => request.method === "POST" && request.path === `${eam}/appinstances`,
+  );
+  expect(post?.body).toMatchObject({ appId: "app-weather", edgeCloudZoneId: "zone-a" });
+  expect(typeof (post?.body as { name?: unknown }).name).toBe("string");
+  expect(ui.element.textContent).toContain("Instance request accepted for Aveiro.");
+  expect(ui.element.textContent).toContain("not running yet");
+  expect(
+    ui.requests.some(
+      (request) => request.method === "POST" && request.path === `${eam}/deployments`,
+    ),
+  ).toBe(false);
+});
+
+it("deploys an existing Application to several Zones as one Deployment", async () => {
+  const ui = await start("applications/app-video", {
+    [`POST ${eam}/deployments`]: { appDeploymentId: "dep-1" },
+  });
+  await click(ui.element, "Deploy");
+  await check(ui.element, "Aveiro");
+  await check(ui.element, "Porto");
+  await click(ui.element, "Deploy");
+
+  const post = ui.requests.find(
+    (request) => request.method === "POST" && request.path === `${eam}/deployments`,
+  );
+  expect(post?.body).toMatchObject({
+    appId: "app-video",
+    edgeCloudZones: ["zone-a", "zone-b"],
+  });
+  expect(typeof (post?.body as { appDeploymentName?: unknown }).appDeploymentName).toBe("string");
+  expect(ui.element.textContent).toContain("Deployment request accepted for Aveiro, Porto.");
+  expect(
+    ui.requests.some(
+      (request) => request.method === "POST" && request.path === `${eam}/appinstances`,
+    ),
+  ).toBe(false);
+});
+
+it("tells equal Zone names apart and leaves inactive Zones out", async () => {
+  const ui = await start("applications/app-video", {
+    [`${eam}/edge-cloud-zones`]: [
+      {
+        edgeCloudZoneId: "zone-a",
+        edgeCloudZoneName: "Aveiro",
+        edgeCloudProvider: "Operator A",
+        edgeCloudRegion: "Lisbon",
+      },
+      {
+        edgeCloudZoneId: "zone-b",
+        edgeCloudZoneName: "Aveiro",
+        edgeCloudProvider: "Operator B",
+        edgeCloudRegion: "Porto",
+      },
+      {
+        edgeCloudZoneId: "zone-c",
+        edgeCloudZoneName: "Braga",
+        edgeCloudProvider: "Operator C",
+        edgeCloudZoneStatus: "inactive",
+      },
+    ],
+  });
+  await click(ui.element, "Deploy");
+  expect(ui.element.textContent).toContain("Aveiro — Operator A · Lisbon");
+  expect(ui.element.textContent).toContain("Aveiro — Operator B · Porto");
+  expect(ui.element.textContent).not.toContain("Braga");
+});
+
+it("explains an unconfirmed deployment without leaving the form", async () => {
+  const ui = await start("applications/app-video", {
+    [`POST ${eam}/deployments`]: 409,
+  });
+  await click(ui.element, "Deploy");
+  await check(ui.element, "Aveiro");
+  await check(ui.element, "Porto");
+  await click(ui.element, "Deploy");
+  expect(ui.element.textContent).toContain(
+    "This Application is already deployed in the selected Zones. Choose different Zones.",
+  );
+  expect(ui.element.querySelector('input[type="checkbox"]')).not.toBeNull();
+});
+
+it("says when no active Zone is available and keeps the Application registered", async () => {
+  const ui = await start("applications/app-video", {
+    [`${eam}/edge-cloud-zones`]: [
+      {
+        edgeCloudZoneId: "zone-c",
+        edgeCloudZoneName: "Braga",
+        edgeCloudZoneStatus: "inactive",
+      },
+    ],
+  });
+  await click(ui.element, "Deploy");
+  expect(ui.element.textContent).toContain("No active Zones are available right now.");
+  expect(ui.element.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(ui.element.querySelector("h1")?.textContent).toBe("Video");
+});
+
+it("explains a partial Deployment without implying a rollback", async () => {
+  const partial = operation("op-3", "deploy", "PARTIALLY_COMPLETED", null);
+  const ui = await start("applications/app-video", {
+    [`${developerApi}/operations`]: [
+      ...(answers[`${developerApi}/operations`] as unknown[]),
+      partial,
+    ],
+  });
+  expect(ui.element.textContent).toContain(
+    "Some Instances of this Deployment could not be started. Instances that did start remain running; nothing was rolled back.",
+  );
+});
+
+it("explains a rejected registration and keeps the entered values", async () => {
+  const ui = await start("applications", { [`POST ${eam}/apps`]: 409 });
+  await registerMinimal(ui.element);
+  expect(ui.element.textContent).toContain(
+    "An Application with these details already exists. Change the name or version and try again.",
+  );
+  expect(control(ui.element, "Application name").value).toBe("Weather");
+  expect(ui.element.textContent).not.toContain("Weather is registered");
 });

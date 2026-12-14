@@ -5,20 +5,27 @@ export async function oegRequest(
   method: "GET" | "POST",
   url: string,
   signal: AbortSignal,
+  body?: unknown,
 ): Promise<unknown> {
-  const response = await fetch(url, {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const init: RequestInit = {
     method,
     mode: "same-origin",
     credentials: "same-origin",
-    headers: { Accept: "application/json" },
+    headers,
     signal,
-  });
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, init);
   if (response.ok) return response.json();
-  let body: unknown;
+  let responseBody: unknown;
   try {
-    body = await response.json();
+    responseBody = await response.json();
   } catch (error) {
     if (signal.aborted) throw error;
   }
-  throw new MonitoringApiError(response, body);
+  throw new MonitoringApiError(response, responseBody);
 }

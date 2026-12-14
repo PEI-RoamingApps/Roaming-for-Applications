@@ -10,7 +10,7 @@ import { MonitoringApiError } from "./monitoringApi";
 import { awareTimestamp, MonitoringValidationError, object, text } from "./monitoringValidation";
 import { oegRequest } from "./oegRequest";
 
-const APPLICATIONS_URL = "/api/oeg/edge-application-management/v0.1alpha1";
+export const APPLICATIONS_URL = "/api/oeg/edge-application-management/v0.1alpha1";
 const DEVELOPER_URL = "/api/oeg/platform/v1/developer";
 const ALERT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 

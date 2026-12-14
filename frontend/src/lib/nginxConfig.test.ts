@@ -37,22 +37,24 @@ it('matches only the nine monitoring paths and the exact session path', () => {
 
 it('restricts methods, cookies, caching and upstream destinations', () => {
   expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(5)
-  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(7)
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(7)
-  expect(config.match(/proxy_cache off/g)).toHaveLength(7)
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(7)
+  expect(config.match(/if \(\$request_method != POST\) \{ return 405; \}/g)).toHaveLength(2)
+  expect(config.match(/if \(\$request_method !~ \^\(GET\|POST\)\$\) \{ return 405; \}/g)).toHaveLength(1)
+  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(8)
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(8)
+  expect(config.match(/proxy_cache off/g)).toHaveLength(8)
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(8)
   expect(config).toContain('access_log off;')
   expect(config).toContain('server portal.oop.svc.cluster.local:80;')
   expect(config).toContain('proxy_pass http://portal_backend$uri$is_args$args;')
   expect(config).not.toContain('$request_uri')
   expect(config).toContain('location = /api { return 404; }')
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(7)
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(8)
 })
 
-it('opens only the developer reads, federation status, history, alerts, renewal and alert actions', () => {
+it('opens only the developer reads, registration and deployment writes, federation, alerts and renewal', () => {
   const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)]
     .map(([, expression, body]) => ({ path: new RegExp(expression), body }))
-  expect(locations).toHaveLength(6)
+  expect(locations).toHaveLength(7)
   const applications = '/api/oeg/edge-application-management/v0.1alpha1'
   const developer = '/api/oeg/platform/v1/developer'
   const partners = '/api/oeg/platform/v1/federation/partners'
@@ -62,7 +64,6 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
 
   for (const path of [
     partners, federations, `${federations}/fed-ctx-1/history`,
-    `${applications}/apps`, `${applications}/appinstances`, `${applications}/deployments`,
     `${applications}/edge-cloud-zones`, `${developer}/alerts`, `${developer}/operations`,
     `${developer}/applications/${zone}/resource-usage`, `${developer}/applications/${zone}/resource-usage/history`,
     alerts,
@@ -70,21 +71,34 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
     expect(match(path)).toHaveLength(1)
     expect(match(path)[0].body).toContain('$request_method != GET')
   }
+
+  // Registration and both deployment resources accept only the reads that already
+  // existed plus the exact POST writes, and keep the port for the Portal's Origin check.
+  const readWrite = [`${applications}/apps`, `${applications}/appinstances`, `${applications}/deployments`]
+  for (const path of readWrite) {
+    expect(match(path)).toHaveLength(1)
+    expect(match(path)[0].body).toContain('$request_method !~ ^(GET|POST)$')
+    expect(match(path)[0].body).toContain('proxy_set_header Host $http_host;')
+  }
+
   const writes = [`${federations}/fed-ctx-1/renew`, `${alerts}/${zone}/acknowledge`, `${alerts}/${zone}/resolve`]
   for (const path of writes) {
     expect(match(path)).toHaveLength(1)
     expect(match(path)[0].body).toContain('$request_method != POST')
   }
-  const writeLocations = locations.filter(item => writes.some(path => item.path.test(path)))
-  expect(writeLocations).toHaveLength(2)
-  // Only the writes keep the port in Host: the Portal compares it with Origin.
+  const writeLocations = locations.filter(item =>
+    readWrite.some(path => item.path.test(path)) || writes.some(path => item.path.test(path))
+  )
+  expect(writeLocations).toHaveLength(3)
+  // Only writes keep the port in Host: the Portal compares it with Origin.
   expect(locations.filter(item => item.body.includes('proxy_set_header Host $http_host;'))).toEqual(writeLocations)
   expect(config).not.toContain('proxy_set_header Origin')
 
   for (const path of [
     `${partners}/`, `${partners}/${zone}`, `${partners}/all/federations`, `${federations}/fed-ctx-1`,
     `${federations}/fed-ctx-1/zones`, `${federations}/fed-ctx-1/renew/extra`, `${federations}/../renew`,
-    `${applications}/apps/${zone}`, `${applications}/clusters`, `${developer}/other`,
+    `${applications}/apps/${zone}`, `${applications}/apps/`, `${applications}/apps-extra`,
+    `${applications}/clusters`, `${developer}/other`,
     `${developer}/applications/all/resource-usage`, `${developer}/applications/${zone}/resource-usage/`,
     `${developer}/applications/${zone}/resource-usage/history/comparison`,
     `${developer}/applications/${zone}/resource-usage/history/extra`,

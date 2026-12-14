@@ -27,6 +27,9 @@ export interface EdgeCloudZone {
   edgeCloudZoneId: string;
   edgeCloudZoneName: string;
   edgeCloudProvider: string;
+  /** active, inactive or unknown; older OEG answers omit it. */
+  edgeCloudZoneStatus?: string;
+  edgeCloudRegion?: string;
 }
 
 // OEG's developer monitoring API, /platform/v1/developer (snake_case).
