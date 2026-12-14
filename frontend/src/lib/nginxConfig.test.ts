@@ -36,27 +36,28 @@ it('matches only the nine monitoring paths and the exact session path', () => {
 })
 
 it('restricts methods, cookies, caching and upstream destinations', () => {
-  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(4)
-  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(5)
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(5)
-  expect(config.match(/proxy_cache off/g)).toHaveLength(5)
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(5)
+  expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(5)
+  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(7)
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(7)
+  expect(config.match(/proxy_cache off/g)).toHaveLength(7)
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(7)
   expect(config).toContain('access_log off;')
   expect(config).toContain('server portal.oop.svc.cluster.local:80;')
   expect(config).toContain('proxy_pass http://portal_backend$uri$is_args$args;')
   expect(config).not.toContain('$request_uri')
   expect(config).toContain('location = /api { return 404; }')
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(5)
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(7)
 })
 
-it('opens only the developer reads, federation status, history and renewal, with renewal as the single write', () => {
+it('opens only the developer reads, federation status, history, alerts, renewal and alert actions', () => {
   const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)]
     .map(([, expression, body]) => ({ path: new RegExp(expression), body }))
-  expect(locations).toHaveLength(4)
+  expect(locations).toHaveLength(6)
   const applications = '/api/oeg/edge-application-management/v0.1alpha1'
   const developer = '/api/oeg/platform/v1/developer'
   const partners = '/api/oeg/platform/v1/federation/partners'
   const federations = `${partners}/${zone}/federations`
+  const alerts = '/api/oeg/platform/v1/alerts'
   const match = (path: string) => locations.filter(item => item.path.test(path))
 
   for (const path of [
@@ -64,15 +65,20 @@ it('opens only the developer reads, federation status, history and renewal, with
     `${applications}/apps`, `${applications}/appinstances`, `${applications}/deployments`,
     `${applications}/edge-cloud-zones`, `${developer}/alerts`, `${developer}/operations`,
     `${developer}/applications/${zone}/resource-usage`, `${developer}/applications/${zone}/resource-usage/history`,
+    alerts,
   ]) {
     expect(match(path)).toHaveLength(1)
     expect(match(path)[0].body).toContain('$request_method != GET')
   }
-  const renew = match(`${federations}/fed-ctx-1/renew`)
-  expect(renew).toHaveLength(1)
-  expect(renew[0].body).toContain('$request_method != POST')
-  // Only the write keeps the port in Host: the Portal compares it with Origin.
-  expect(locations.filter(item => item.body.includes('proxy_set_header Host $http_host;'))).toEqual(renew)
+  const writes = [`${federations}/fed-ctx-1/renew`, `${alerts}/${zone}/acknowledge`, `${alerts}/${zone}/resolve`]
+  for (const path of writes) {
+    expect(match(path)).toHaveLength(1)
+    expect(match(path)[0].body).toContain('$request_method != POST')
+  }
+  const writeLocations = locations.filter(item => writes.some(path => item.path.test(path)))
+  expect(writeLocations).toHaveLength(2)
+  // Only the writes keep the port in Host: the Portal compares it with Origin.
+  expect(locations.filter(item => item.body.includes('proxy_set_header Host $http_host;'))).toEqual(writeLocations)
   expect(config).not.toContain('proxy_set_header Origin')
 
   for (const path of [
@@ -84,5 +90,7 @@ it('opens only the developer reads, federation status, history and renewal, with
     `${developer}/applications/${zone}/resource-usage/history/extra`,
     '/api/oeg/edge-application-management/v0x1alpha1/apps',
     '/api/oeg/platform/v1/federation/identity', '/api/oeg/platform/v1/federation/agreements',
+    `${alerts}/`, `${alerts}/${zone}`, `${alerts}/all/resolve`, `${alerts}/${zone}/resolve/extra`,
+    `${alerts}/${zone}/delete`, '/api/oeg/platform/v1/alerts-extra',
   ]) expect(match(path)).toHaveLength(0)
 })

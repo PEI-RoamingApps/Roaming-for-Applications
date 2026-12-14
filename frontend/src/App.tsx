@@ -5,6 +5,7 @@ import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
 import { loadPartnerFederations } from './lib/federationApi'
 import { loadFederationInventory } from './lib/federationMonitoring'
 import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
+import { AlertsPage } from './pages/AlertsPage'
 import { ApplicationsPage } from './pages/ApplicationsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { LiveZonesPage } from './pages/LiveZonesPage'
@@ -13,7 +14,7 @@ import { HistoryPage } from './pages/HistoryPage'
 import { FederationPage } from './pages/FederationPage'
 import { FederationPartnerPage } from './pages/FederationPartnerPage'
 
-const operatorRoutes: Route[] = ['overview', 'zones', 'federation', 'history']
+const operatorRoutes: Route[] = ['overview', 'zones', 'federation', 'alerts', 'history']
 const developerRoutes: Route[] = ['applications']
 const DemoZonesRoute = import.meta.env.DEV && import.meta.env.VITE_MONITORING_DEMO_MODE === 'true'
   ? lazy(() => import('./pages/DemoZonesRoute'))
@@ -121,6 +122,8 @@ export default function App() {
             <FederationPartnerPage key={partnerId} partnerId={partnerId} states={partnerFederations} />
           ) : route === 'federation' ? (
             <FederationPage scope={scope} federation={federation} states={partnerFederations} />
+          ) : route === 'alerts' ? (
+            <AlertsPage />
           ) : route === 'history' ? (
             <HistoryPage scope={scope} zoneId={historyZoneId} />
           ) : (
