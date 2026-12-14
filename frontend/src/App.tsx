@@ -4,7 +4,7 @@ import { useSession } from './components/SessionGuard'
 import { useMonitoringEndpoint } from './hooks/useMonitoringEndpoint'
 import { loadPartnerFederations } from './lib/federationApi'
 import { loadFederationInventory } from './lib/federationMonitoring'
-import { isAmbiguousScope, loadScope } from './lib/liveMonitoring'
+import { isAmbiguousScope, loadScope, loadZoneCapacity } from './lib/liveMonitoring'
 import { AlertsPage } from './pages/AlertsPage'
 import { ApplicationsPage } from './pages/ApplicationsPage'
 import { OverviewPage } from './pages/OverviewPage'
@@ -61,6 +61,10 @@ export default function App() {
   const zoneId = fragment.startsWith('zones/') ? fragment.slice('zones/'.length) : ''
   const historyZoneId = fragment.startsWith('history/') ? fragment.slice('history/'.length) : ''
   const liveZone = !DemoZonesRoute && zoneId ? scope.data?.zones.find(item => item.id.toLowerCase() === zoneId) : undefined
+  const zoneCapacity = useMonitoringEndpoint(
+    isOperator && !DemoZonesRoute && route === 'zones' && !zoneId ? 'zone-capacity' : null,
+    loadZoneCapacity,
+  )
   const zoneName = liveZone?.name
   const [expanded, setExpanded] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
 
@@ -134,7 +138,7 @@ export default function App() {
             ) : zoneId ? (
               <LiveZoneDetailsRoute zoneId={zoneId} zone={liveZone} scope={scope} />
             ) : (
-              <LiveZonesPage scope={scope} />
+              <LiveZonesPage scope={scope} capacity={zoneCapacity} />
             )
           )}
         </div>

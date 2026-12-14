@@ -3,6 +3,7 @@ import type {
   FederationMonitoringInventory,
   MonitoringScope,
   NodeUsageResponse,
+  ZoneCapacityOverview,
 } from "../types/monitoringApi";
 
 export class MonitoringValidationError extends Error {
@@ -14,6 +15,7 @@ export class MonitoringValidationError extends Error {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const usageStatuses = ["available", "partial", "unavailable"];
+const capacityStatuses = ["ok", "warning", "overloaded", "unknown"];
 const metricStatuses = ["available", "incomplete", "unavailable"];
 const lifecycleStates = [
   "creating",
@@ -370,6 +372,44 @@ export function parseCurrentUsage(
     }
   }
   return value as CurrentUsage;
+}
+
+function threshold(value: unknown, name: string): void {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1)
+    throw new MonitoringValidationError(name);
+}
+
+function resourceCapacity(value: unknown, name: string): void {
+  const resource = object(value, name);
+  measurement(resource.total, `${name}.total`);
+  measurement(resource.allocated, `${name}.allocated`);
+  measurement(resource.available, `${name}.available`);
+}
+
+export function parseZoneCapacityOverview(value: unknown): ZoneCapacityOverview {
+  const overview = object(value, "zone capacity");
+  if (!Array.isArray(overview.zones)) throw new MonitoringValidationError("zone capacity zones");
+  const zoneIds = new Set<string>();
+  for (const item of overview.zones) {
+    const zone = object(item, "zone capacity");
+    identifier(zone.zone_id, "capacity zone_id", zoneIds);
+    text(zone.zone_ref, "capacity zone_ref");
+    text(zone.zone_name, "capacity zone_name");
+    status(zone.status, capacityStatuses, "capacity status");
+    measurement(zone.utilization, "capacity utilization");
+    if (zone.warning_threshold != null) threshold(zone.warning_threshold, "warning_threshold");
+    threshold(zone.overloaded_threshold, "overloaded_threshold");
+    resourceCapacity(zone.cpu_millicores, "cpu_millicores");
+    resourceCapacity(zone.memory_mb, "memory_mb");
+    count(zone.nodes_reported, "nodes_reported");
+    count(zone.nodes_counted, "nodes_counted");
+    if (zone.nodes_counted > zone.nodes_reported)
+      throw new MonitoringValidationError("nodes_counted");
+    if (typeof zone.complete !== "boolean") throw new MonitoringValidationError("complete");
+    nullableText(zone.reason, "capacity reason");
+    awareTimestamp(zone.updated_at, "capacity updated_at");
+  }
+  return value as ZoneCapacityOverview;
 }
 
 export function parseNodeUsage(
