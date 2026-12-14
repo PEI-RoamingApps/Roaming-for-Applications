@@ -552,6 +552,9 @@ function consumption(history = false) {
   };
 }
 
+const historyRequestUrls = (urls: string[]) =>
+  urls.filter((path) => path.includes("/resource-usage/history"));
+
 function withoutMeasurements() {
   const base = consumption(true);
   const blank = (row: (typeof base.totals)[number]) => ({
@@ -627,9 +630,50 @@ it("shows a compact no-data state when the selected period has no measurements",
     [`${url}/history`]: withoutMeasurements(),
   });
   const history = section(ui.element, "Consumption history");
-  expect(history?.textContent).toContain("No measurements for this period.");
-  expect(history?.querySelector(".history-chart-grid")).toBeNull();
-  expect(history?.querySelector(".history-chart")).toBeNull();
+  expect(history?.textContent).toContain(
+    "No measurements for this period. Try another period or refresh.",
+  );
+  expect(history?.textContent).not.toContain("CPU usage");
+  expect(history?.textContent).not.toContain("Memory usage");
+});
+
+it("shows the compact no-data state for an instance with no measurements", async () => {
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: consumption(),
+    [`${url}/history`]: { ...withoutMeasurements(), totals: consumption(true).totals },
+  });
+  const history = section(ui.element, "Consumption history")!;
+  expect(history.textContent).toContain("CPU usage");
+
+  await choose(ui.element, "Show", firstId);
+  expect(history.textContent).toContain("No measurements for this period.");
+  expect(history.textContent).not.toContain("CPU usage");
+});
+
+it("keeps unavailable-history explanations when history data exists", async () => {
+  const base = consumption(true);
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: consumption(),
+    [`${url}/history`]: {
+      ...base,
+      instances: {
+        [firstId]: base.instances[firstId],
+        [secondId]: {
+          zone_id: zone,
+          operator_id: null,
+          reason: "remote_or_unverified_zone",
+          readings: [],
+        },
+      },
+    },
+  });
+  const history = section(ui.element, "Consumption history")!;
+  await choose(ui.element, "Show", secondId);
+  expect(history.textContent).toContain("History unavailable");
+  expect(history.textContent).not.toContain("No measurements for this period.");
+  expect(history.textContent).not.toContain("CPU usage");
 });
 
 it("requests the selected history period on demand", async () => {
@@ -638,8 +682,7 @@ it("requests the selected history period on demand", async () => {
     [url]: consumption(),
     [`${url}/history`]: consumption(true),
   });
-  const historyRequests = () =>
-    ui.urls().filter((path) => path.includes("/resource-usage/history"));
+  const historyRequests = () => historyRequestUrls(ui.urls());
   expect(historyRequests()).toHaveLength(1);
   expect(historyRequests()[0]).toContain("step_seconds=60");
 
@@ -655,14 +698,13 @@ it("refreshes consumption history on demand beside the section", async () => {
     [`${url}/history`]: consumption(true),
   });
   const history = section(ui.element, "Consumption history")!;
-  const historyRequests = () =>
-    ui.urls().filter((path) => path.includes("/resource-usage/history"));
+  const historyRequests = () => historyRequestUrls(ui.urls());
   expect(historyRequests()).toHaveLength(1);
-  expect(history.querySelector(".history-chart")).not.toBeNull();
+  expect(history.textContent).toContain("CPU usage");
 
   await click(history, "Refresh history");
   expect(historyRequests()).toHaveLength(2);
-  expect(history.querySelector(".history-chart")).not.toBeNull();
+  expect(history.textContent).toContain("CPU usage");
 });
 
 it("keeps unavailable remote instances explicit and rejects another app's history", async () => {

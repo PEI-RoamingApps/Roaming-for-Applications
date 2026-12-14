@@ -17,7 +17,7 @@
 - History stays after Instances with its Application-total/Instance selection, comparison, and
   period options, and keeps the quiet "Refresh history" control beside the section. When the
   selected scope has no measurements for the period, the section now shows a compact
-  "No measurements for this period." message instead of empty charts, while measurement gaps,
+  "No measurements for this period. Try another period or refresh." message instead of empty charts, while measurement gaps,
   quality indications, and unavailable-history explanations remain when data exists. Verified
   through `ApplicationsPage.integration.test.tsx`. A manual visual check at wide and narrow
   viewports remains for a human reviewer.

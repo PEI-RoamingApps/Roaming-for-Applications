@@ -55,12 +55,16 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
   const second = ids.includes(secondary) && secondary !== first ? secondary : "";
   const selected = second ? [first, second] : [first];
   const grid = (data?.totals ?? []).map((row) => ({ time: Date.parse(row.timestamp!) }));
-  const reading = (id: string, index: number, metric: Resource) =>
+  const measurementAt = (id: string, index: number, metric: Resource) =>
     id ? data?.instances[id]?.readings[index]?.[metric] : data?.totals[index]?.[metric];
   const hasMeasurements = grid.some((_, index) =>
-    selected.some((id) => resourceKeys.some((metric) => reading(id, index, metric)?.value != null)),
+    selected.some((id) =>
+      resourceKeys.some((metric) => measurementAt(id, index, metric)?.value != null),
+    ),
   );
   const unavailable = selected.filter((id) => id && data?.instances[id]?.reason);
+  const allUnavailable =
+    selected.length > 0 && selected.every((id) => Boolean(id && data?.instances[id]?.reason));
   return (
     <section className="mt-8" aria-labelledby="usage-history">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -128,10 +132,14 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
               {label(id)} · History unavailable
             </p>
           ))}
-          {grid.length === 0 ? (
-            <p className="empty-table mt-3">History unavailable for this period.</p>
-          ) : !hasMeasurements ? (
-            <p className="empty-table mt-3">No measurements for this period.</p>
+          {grid.length === 0 || !hasMeasurements ? (
+            allUnavailable ? null : (
+              <p className="empty-table mt-3">
+                {grid.length === 0
+                  ? "History unavailable for this period."
+                  : "No measurements for this period. Try another period or refresh."}
+              </p>
+            )
           ) : (
             <>
               <p className="mt-2 text-xs text-zinc-600">
@@ -149,8 +157,8 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
                       metric,
                       name: label(id),
                       color: index ? "#b45309" : historicalMetrics[metric].color,
-                      values: data.totals.map((total, n) => {
-                        const item = id ? data.instances[id].readings[n]?.[metric] : total[metric];
+                      values: grid.map((_, n) => {
+                        const item = measurementAt(id, n, metric);
                         return {
                           verified: item?.quality === "verified" ? item.value : null,
                           provisional: item?.quality === "provisional" ? item.value : null,
