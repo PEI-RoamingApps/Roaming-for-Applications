@@ -1,11 +1,12 @@
 import { BrandMark, Icon, type IconName } from './Icon'
 
-export type Route = 'overview' | 'zones' | 'federation' | 'history' | 'applications'
+export type Route = 'overview' | 'zones' | 'federation' | 'alerts' | 'history' | 'applications'
 
 const sections: { route: Route; label: string; icon: IconName }[] = [
   { route: 'overview', label: 'Overview', icon: 'activity' },
   { route: 'zones', label: 'Zones', icon: 'zones' },
   { route: 'federation', label: 'Federation', icon: 'federation' },
+  { route: 'alerts', label: 'Alerts', icon: 'bell' },
   { route: 'history', label: 'History', icon: 'history' },
   { route: 'applications', label: 'Applications', icon: 'apps' },
 ]

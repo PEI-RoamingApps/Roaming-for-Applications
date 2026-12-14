@@ -105,14 +105,14 @@ it.each(["", "overview", "federation", "zones/some-zone"])(
 
 it("keeps operators out of the developer page, and gives both menus to who has both roles", async () => {
   const only = await start("applications", { user: operator });
-  expect(only.links).toEqual(["Overview", "Zones", "Federation", "History"]);
+  expect(only.links).toEqual(["Overview", "Zones", "Federation", "Alerts", "History"]);
   expect(only.element.querySelector("h1")?.textContent).toBe("Infrastructure Overview");
   expect(only.paths().some((path) => path.startsWith(eam))).toBe(false);
   await only.unmount();
   const both = await start("applications", {
     user: { ...operator, roles: ["operator", "app-provider"] },
   });
-  expect(both.links).toEqual(["Overview", "Zones", "Federation", "History", "Applications"]);
+  expect(both.links).toEqual(["Overview", "Zones", "Federation", "Alerts", "History", "Applications"]);
   expect(both.element.querySelector("h1")?.textContent).toBe("Applications");
 });
 
