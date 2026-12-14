@@ -415,7 +415,6 @@ function ApplicationDetails({
           </div>
         )}
       </section>
-      <ApplicationHistory summary={summary} />
       {summary.deployments.length > 0 && (
         <section className="mt-8" aria-labelledby="deployments-title">
           <h2 id="deployments-title" className="section-title">
@@ -444,6 +443,7 @@ function ApplicationDetails({
           </ul>
         </section>
       )}
+      <ApplicationHistory summary={summary} />
     </>
   );
 }
@@ -478,10 +478,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
     title: string,
     details: ReactNode,
     actions?: ReactNode,
-    {
-      actionsLabel,
-      statusLabel = "your applications",
-    }: { actionsLabel?: string; statusLabel?: string } = {},
+    { actionsLabel }: { actionsLabel?: string } = {},
   ) => (
     <header className="page-header">
       <div>
@@ -498,7 +495,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
             administrator for access.
           </p>
         ) : (
-          <MonitoringStatus label={statusLabel} endpoint={endpoint} />
+          <MonitoringStatus label="your applications" endpoint={endpoint} />
         )}
       </div>
       <div
@@ -621,13 +618,12 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                   confirmation={`Unregister ${selected.app.name}? Past operation history will remain available.`}
                   acceptedMessage="Unregistration requested. Refresh Applications to confirm the registration is gone."
                   disabled={unregisterBlocked || deploying}
-                  describedBy={unregisterBlocked ? "unregister-prerequisite" : undefined}
-                  triggerClassName="quiet-danger-button"
+                  triggerClassName="text-button quiet-danger-button"
                   onRun={(signal) => unregisterApplication(selected.app.appId, signal)}
                   onSettled={endpoint.refresh}
                 />
                 {unregisterBlocked && (
-                  <p id="unregister-prerequisite" className="mt-1 max-w-xs text-xs text-zinc-600">
+                  <p className="mt-1 max-w-xs text-xs text-zinc-600">
                     Terminate all Instances and Deployments, then wait until they are no longer
                     listed before unregistering.
                   </p>
@@ -635,7 +631,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               </div>
             </>
           ) : null,
-          { actionsLabel: "Application actions", statusLabel: "this application" },
+          { actionsLabel: "Application page actions" },
         )}
         {selected && (
           <>

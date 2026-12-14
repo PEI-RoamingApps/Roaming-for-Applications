@@ -12,3 +12,8 @@
 - [x] Show the compact Application-level CPU and memory summary before Instances; place consumption history and recent activity after Instances.
 - [x] Preserve the distinction between Application totals and per-Instance readings, and preserve navigation back to the filtered Applications list.
 - [x] Verify the detail hierarchy and action behavior through the existing Applications page integration seam.
+
+## Comments
+
+- Implemented in `f451948` and verified through `ApplicationsPage.integration.test.tsx`. A manual
+  visual check at wide and narrow viewports remains for a human reviewer.

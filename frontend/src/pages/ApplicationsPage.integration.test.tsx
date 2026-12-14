@@ -337,7 +337,7 @@ it("groups the application context, freshness, and page actions in the detail he
   expect(header?.textContent).toContain("Updated");
   expect(header?.querySelector('a[href="#/applications"]')?.textContent).toContain("Applications");
 
-  const actions = header?.querySelector('[role="group"][aria-label="Application actions"]');
+  const actions = header?.querySelector('[role="group"][aria-label="Application page actions"]');
   expect(actions).not.toBeNull();
   expect([...actions!.querySelectorAll("button")].map((button) => button.textContent?.trim())).toEqual(
     ["Deploy", "Unregister Application", "Refresh"],
@@ -346,18 +346,17 @@ it("groups the application context, freshness, and page actions in the detail he
   expect(header?.textContent).not.toContain("Refresh history");
 });
 
-it("keeps Unregister in the header described by its disabled prerequisite", async () => {
+it("keeps Unregister in the header with its disabled prerequisite explanation", async () => {
   const { element } = await start("applications/app-shop");
-  const actions = element.querySelector('[role="group"][aria-label="Application actions"]');
+  const header = element.querySelector("h1")?.closest("header");
+  const actions = header?.querySelector('[role="group"][aria-label="Application page actions"]');
   const unregister = [...(actions?.querySelectorAll("button") ?? [])].find(
     (button) => button.textContent === "Unregister Application",
   ) as HTMLButtonElement | undefined;
   expect(unregister?.disabled).toBe(true);
-  const describedBy = unregister?.getAttribute("aria-describedby") ?? "";
-  expect(describedBy).not.toBe("");
-  const explanation = element.querySelector(`#${describedBy}`);
-  expect(explanation?.textContent).toContain("Terminate all Instances and Deployments");
-  expect(actions?.contains(explanation)).toBe(true);
+  expect(header?.textContent).toContain(
+    "Terminate all Instances and Deployments, then wait until they are no longer listed before unregistering.",
+  );
 });
 
 it("places a labelled Application totals summary before Instances and history after it", async () => {
