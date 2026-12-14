@@ -20,12 +20,15 @@ import {
   secondPath,
   secondZone,
   worker,
+  zoneCapacities,
+  zoneCapacity,
   zoneScope,
   zoneUsage,
 } from "../test/zoneMonitoringFixtures";
 
 const prefix = "/api/oeg/platform/v1/monitoring";
 const scopePath = `${prefix}/zones`;
+const capacityPath = `${scopePath}/capacity`;
 const sessionPath = "/api/auth/me";
 const usagePath = (zoneId = localZone) => `${scopePath}/${zoneId}/resource-usage`;
 function nodesPath(zoneId = localZone, path?: string) {
@@ -42,6 +45,7 @@ function prepare(fragment = "zones") {
   const defaults = new Map<string, unknown>([
     [sessionPath, operator],
     [scopePath, zoneScope],
+    [capacityPath, zoneCapacities],
     [usagePath(), zoneUsage()],
     [usagePath(secondZone), zoneUsage(secondZone)],
     [nodesPath(), nodeUsage()],
@@ -107,9 +111,7 @@ it("renders, searches and filters the shared scope without per-zone requests", a
   expect(
     ui.element.querySelector('[aria-label="View details for South Cluster"]')?.getAttribute("href"),
   ).toBe(`#/zones/${localZone}`);
-  expect(ui.element.textContent).not.toMatch(
-    /Demo Data|Infrastructure capacity summary|Utilization severity/,
-  );
+  expect(ui.element.textContent).not.toMatch(/Demo Data|Utilization severity/);
 
   await search(ui.element, localZone.slice(0, 8));
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
@@ -121,12 +123,188 @@ it("renders, searches and filters the shared scope without per-zone requests", a
   await select(ui.element, "Status", "maintenance");
   expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
   expect(ui.element.textContent).toContain("North Cluster");
-  expect(ui.calls().map(([url]) => url)).toEqual([sessionPath, scopePath]);
+  // One capacity request covers every zone; the list still makes no per-zone requests.
+  expect(ui.calls().map(([url]) => url)).toEqual([sessionPath, scopePath, capacityPath]);
 
   await ui.navigate(`zones/${secondZone}`);
   expect(ui.calls(scopePath)).toHaveLength(1);
   expect(ui.calls(usagePath(secondZone))).toHaveLength(1);
   expect(ui.calls(nodesPath(secondZone))).toHaveLength(1);
+});
+
+it("summarizes the SRM zone capacity and filters zones by capacity status", async () => {
+  const ui = prepare();
+  await ui.start();
+  const text = () => ui.element.textContent ?? "";
+  expect(ui.element.querySelector("#capacity-title")?.textContent).toBe("Zone capacity");
+  // The summary names the elevated zone, so the operator sees which one without scrolling.
+  const summary = ui.element.querySelector(".capacity-status-list")?.textContent;
+  expect(summary).toContain("0 overloaded");
+  expect(summary).toContain("1 elevated: South Cluster");
+  expect(summary).toContain("0 normal");
+  expect(summary).toContain("1 not reported");
+  expect(
+    ui.element.querySelector(`.capacity-status-list a[href="#/zones/${localZone}"]`),
+  ).not.toBeNull();
+  // CPU and memory are not added across zones, which may share a cluster.
+  expect(text()).not.toContain("Allocatable CPU");
+  expect(text()).toContain("A zone is elevated from 80% reserved and overloaded from 90% reserved.");
+  expect(text()).not.toContain("Partial data");
+  const south = ui.element.querySelector(`[aria-labelledby="zone-${localZone}"]`);
+  expect(south?.textContent).toContain("Elevated 83% reserved");
+  // 15963.648 decimal MB is 14.9 GiB; the whole set stays in GiB.
+  expect(south?.textContent).toContain("5.7 GiB of 14.9 GiB reserved · 9.2 GiB available");
+  expect(south?.textContent).toContain("CPU · 83%");
+  expect(south?.textContent).toContain("13.3 vCPU of 16 vCPU reserved · 2.7 vCPU available");
+  // A warning and an overloaded marker on each of the CPU and memory bars.
+  expect(south?.querySelectorAll(".capacity-bar-marker")).toHaveLength(4);
+  expect(south?.querySelector(".capacity-bar-fill-warning")).not.toBeNull();
+  const north = ui.element.querySelector(`[aria-labelledby="zone-${secondZone}"]`);
+  // North Cluster is in maintenance, and only active zones have a capacity summary.
+  expect(north?.textContent).toContain("Capacity is reported for active zones only.");
+
+  await select(ui.element, "Capacity status", "warning");
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
+  expect(text()).toContain("South Cluster");
+  await select(ui.element, "Capacity status", "missing");
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
+  expect(text()).toContain("North Cluster");
+  await click(ui.element, "Reset filters");
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+});
+
+it("marks a zone counted from only some nodes as partial data", async () => {
+  const ui = prepare();
+  ui.queue(
+    capacityPath,
+    Response.json({
+      zones: [
+        zoneCapacity({
+          status: "ok",
+          utilization: 0.2,
+          warning_threshold: undefined,
+          nodes_reported: 2,
+          nodes_counted: 1,
+          complete: false,
+          reason: "pod_accounting_disabled",
+        }),
+      ],
+    }),
+  );
+  await ui.start();
+  expect(ui.element.textContent).toContain(
+    "◐ Partial data based on 1 of 2 nodes because pod accounting is turned off.",
+  );
+  expect(ui.element.querySelector(".live-zone-capacity-note .data-status-warning")).not.toBeNull();
+  expect(ui.element.textContent).toContain("Partial data: 1 zone is missing some nodes.");
+  // Without an SRM warning threshold the dashboard's elevated level (80%) applies.
+  expect(ui.element.textContent).toContain(
+    "A zone is elevated from 80% reserved and overloaded from 90% reserved.",
+  );
+  expect(ui.element.querySelector("#capacity-title")?.closest("section")?.textContent).toContain(
+    "Partial data",
+  );
+});
+
+it("shows why a zone's capacity is unavailable instead of zero figures", async () => {
+  const ui = prepare();
+  ui.queue(
+    capacityPath,
+    Response.json({
+      zones: [
+        zoneCapacity({
+          status: "unknown",
+          utilization: 0,
+          nodes_counted: 0,
+          complete: false,
+          reason: "collection_unavailable",
+          cpu_millicores: { total: 0, allocated: 0, available: 0 },
+          memory_mb: { total: 0, allocated: 0, available: 0 },
+        }),
+      ],
+    }),
+  );
+  await ui.start();
+  const south = ui.element.querySelector(`[aria-labelledby="zone-${localZone}"]`);
+  expect(south?.textContent).toContain("Capacity unavailable");
+  expect(south?.textContent).toContain("The live reading did not finish in time.");
+  expect(south?.querySelector(".capacity-bar")).toBeNull();
+  expect(south?.textContent).not.toContain("0 vCPU");
+  expect(ui.element.textContent).toContain("Partial data: 1 zone could not be read.");
+  expect(ui.element.textContent).toContain("Unavailable");
+  expect(ui.element.querySelector(".capacity-status-list")?.textContent).toContain(
+    "1 unavailable: South Cluster",
+  );
+});
+
+it("keeps every zone visible when a capacity refresh fails under an active filter", async () => {
+  const ui = prepare();
+  await ui.start();
+  await select(ui.element, "Capacity status", "warning");
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(1);
+
+  ui.queue(capacityPath, Response.json({ zones: "malformed" }), Response.json(zoneCapacities));
+  await advance(30_000);
+  expect(ui.element.querySelector("#capacity-title")).toBeNull();
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+  // The hidden filter was cleared, so the next good reading does not filter on its own.
+  await advance(30_000);
+  expect(ui.element.querySelector("#capacity-title")).not.toBeNull();
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+});
+
+it("shows a zone at 85% as elevated when the SRM sends no warning threshold", async () => {
+  const ui = prepare();
+  ui.queue(
+    capacityPath,
+    Response.json({
+      zones: [
+        zoneCapacity({
+          status: "ok",
+          utilization: 0.85,
+          warning_threshold: undefined,
+          cpu_millicores: { total: 1000, allocated: 850, available: 150 },
+        }),
+      ],
+    }),
+  );
+  await ui.start();
+  const south = ui.element.querySelector(`[aria-labelledby="zone-${localZone}"]`);
+  expect(south?.textContent).toContain("Elevated");
+  expect(south?.querySelector(".capacity-bar-fill-warning")).not.toBeNull();
+  expect(ui.element.querySelector(".capacity-status-list")?.textContent).toContain(
+    "1 elevated: South Cluster",
+  );
+});
+
+it("keeps the zone list when the capacity summary cannot be read", async () => {
+  const ui = prepare();
+  ui.queue(capacityPath, new Response(null, { status: 503 }));
+  await ui.start();
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+  expect(ui.element.textContent).toContain("Monitoring is temporarily unreachable");
+  expect(ui.element.querySelector("#capacity-title")).toBeNull();
+  expect(ui.element.textContent).not.toContain("Capacity status");
+  expect(ui.element.querySelector(".live-zone-capacity")).toBeNull();
+});
+
+it("explains an empty capacity list instead of showing nothing", async () => {
+  const ui = prepare();
+  ui.queue(capacityPath, Response.json({ zones: [] }));
+  await ui.start();
+  expect(ui.element.textContent).toContain(
+    "No zone capacity reported. Capacity is reported for active zones only.",
+  );
+  expect(ui.element.querySelector("#capacity-title")).toBeNull();
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+});
+
+it("rejects a malformed capacity response without hiding the zones", async () => {
+  const ui = prepare();
+  ui.queue(capacityPath, Response.json({ zones: [zoneCapacity({ nodes_counted: 3 })] }));
+  await ui.start();
+  expect(ui.element.querySelectorAll(".zone-card")).toHaveLength(2);
+  expect(ui.element.querySelector("#capacity-title")).toBeNull();
 });
 
 it("shows stale scope, retryable failures and an empty scope", async () => {
