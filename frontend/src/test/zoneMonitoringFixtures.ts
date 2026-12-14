@@ -3,6 +3,8 @@ import type {
   MonitoringScope,
   NodeUsage,
   NodeUsageResponse,
+  ZoneCapacity,
+  ZoneCapacityOverview,
 } from "../types/monitoringApi";
 import {
   evaluatedAt,
@@ -138,3 +140,26 @@ export const pathChoices: NodeUsageResponse = {
   reason: "control_path_selection_required",
   nodes: [],
 };
+
+export function zoneCapacity(overrides: Partial<ZoneCapacity> = {}): ZoneCapacity {
+  return {
+    zone_id: localZone,
+    zone_ref: "south",
+    zone_name: "South Cluster",
+    status: "warning",
+    utilization: 0.83125,
+    warning_threshold: 0.8,
+    overloaded_threshold: 0.9,
+    cpu_millicores: { total: 16000, allocated: 13300, available: 2700 },
+    memory_mb: { total: 15963.648, allocated: 6100, available: 9863.648 },
+    nodes_reported: 1,
+    nodes_counted: 1,
+    complete: true,
+    reason: null,
+    updated_at: evaluatedAt,
+    ...overrides,
+  };
+}
+
+// Only active zones are summarized, so the zone in maintenance has no entry.
+export const zoneCapacities: ZoneCapacityOverview = { zones: [zoneCapacity()] };
