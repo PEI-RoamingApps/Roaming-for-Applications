@@ -7,13 +7,18 @@ import { ApplicationRegistration } from "../components/ApplicationRegistration";
 import { AccessEndpoints } from "../components/AccessEndpoints";
 import { ConfirmApplicationAction } from "../components/ConfirmApplicationAction";
 import { DeveloperOperations, failureReasonText } from "../components/DeveloperOperations";
+import { NotificationFailures } from "../components/NotificationFailures";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useSession } from "../components/SessionGuard";
 import { StatusLabel, type StatusTone } from "../components/StatusLabel";
 import { UtcTime } from "../components/UtcTime";
 import { useHashFilters } from "../hooks/useHashFilters";
 import { useMonitoringEndpoint } from "../hooks/useMonitoringEndpoint";
-import { loadDeveloperMonitoring, type DeveloperMonitoring } from "../lib/developerApi";
+import {
+  loadDeveloperMonitoring,
+  NOTIFICATION_WINDOW_DAYS,
+  type DeveloperMonitoring,
+} from "../lib/developerApi";
 import {
   terminateDeployment,
   terminateInstance,
@@ -427,6 +432,32 @@ export function ApplicationsPage({ appId }: { appId: string }) {
       </div>
     </header>
   );
+  const notifications = (forApp: string) => {
+    const failures = data?.notifications?.filter(
+      (item) => !forApp || item.app_id?.toLowerCase() === forApp.toLowerCase(),
+    );
+    return (
+      <section className="mt-8 pb-10" aria-labelledby="notifications-title">
+        <h2 id="notifications-title" className="section-title">
+          Failed notifications
+        </h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          Status notifications the platform could not deliver to your endpoints in the last{" "}
+          {NOTIFICATION_WINDOW_DAYS} days.
+        </p>
+        {!failures ? (
+          <p role="status" className="mt-2 text-sm text-amber-900">
+            Failed notifications could not be loaded. The rest of the page is not affected. Refresh
+            to try again.
+          </p>
+        ) : failures.length === 0 ? (
+          <p className="mt-2 text-sm">Every notification was delivered.</p>
+        ) : (
+          <NotificationFailures failures={failures} showApplication={!forApp} />
+        )}
+      </section>
+    );
+  };
   const activityUnavailable = (
     <p role="status" className="mt-2 text-sm text-amber-900">
       Alerts and recent operations could not be loaded. The rest of the page is not affected.
@@ -525,6 +556,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                 </>
               )}
             </section>
+            {notifications(selected.app.appId)}
           </>
         )}
       </>
@@ -689,6 +721,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               </section>
             </>
           )}
+          {notifications(filters.app)}
         </>
       )}
     </>

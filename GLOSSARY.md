@@ -36,6 +36,10 @@ _Avoid_: Deletion (when referring to stopping a workload)
 The removal of an **Application** from the active catalog after it has no active **Deployments** or **Instances**, while retaining enough historical information to understand past operations.
 _Avoid_: Application deletion (when historical records are retained)
 
+**Notification delivery failure**:
+A status notification the platform did not deliver to a developer's endpoint, including notifications that failed, were skipped, or had a gone endpoint. It is distinct from the deployment, scaling, or termination request whose status it reports.
+_Avoid_: Operation failure (the delivery may fail even when the operation succeeds)
+
 **Zone**:
 A deployment location offered by an operator where an **Application** can run.
 _Avoid_: Cluster (when referring to the developer-selectable deployment location)

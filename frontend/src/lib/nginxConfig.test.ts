@@ -80,6 +80,7 @@ it("opens only the developer reads, registration and deployment writes, federati
     `${applications}/edge-cloud-zones`,
     `${developer}/alerts`,
     `${developer}/operations`,
+    `${developer}/notification-failures`,
     `${developer}/applications/${zone}/resource-usage`,
     `${developer}/applications/${zone}/resource-usage/history`,
     alerts,
@@ -160,6 +161,8 @@ it("opens only the developer reads, registration and deployment writes, federati
     `${alerts}/${zone}/resolve/extra`,
     `${alerts}/${zone}/delete`,
     "/api/oeg/platform/v1/alerts-extra",
+    `${developer}/notification-failures/`,
+    `${developer}/notification-failures/${zone}`,
   ])
     expect(match(path)).toHaveLength(0);
 });
