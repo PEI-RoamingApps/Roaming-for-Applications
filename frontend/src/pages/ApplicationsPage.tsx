@@ -108,7 +108,7 @@ function FilterChips({
           <li key={key}>
             <button
               type="button"
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-700"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-700"
               aria-label={`Remove ${label} filter: ${value}`}
               onClick={() => onRemove(key)}
             >
@@ -125,21 +125,10 @@ function FilterChips({
   );
 }
 
-function CollapsibleActivity({
-  title,
-  summary,
-  children,
-}: {
-  title: string;
-  summary: string;
-  children: ReactNode;
-}) {
+function ActivityDetails({ summary, children }: { summary: string; children: ReactNode }) {
   return (
-    <details className="activity-disclosure mt-8">
-      <summary>
-        <span className="section-title">{title}</span>
-        <span className="text-sm text-zinc-600">{summary}</span>
-      </summary>
+    <details className="section-disclosure activity-details mt-2">
+      <summary className="activity-summary">{summary}</summary>
       {children}
     </details>
   );
@@ -540,15 +529,30 @@ export function ApplicationsPage({ appId }: { appId: string }) {
       </>
     );
     if (collapsible) {
-      const summary = !failures
-        ? "Could not be loaded"
-        : failures.length === 0
-          ? "Every notification was delivered"
-          : plural(failures.length, "undelivered notification");
       return (
-        <CollapsibleActivity title="Failed notifications" summary={summary}>
-          {body}
-        </CollapsibleActivity>
+        <section className="mt-8 pb-10" aria-labelledby="notifications-title">
+          <h2 id="notifications-title" className="section-title">
+            Failed notifications
+          </h2>
+          {!failures ? (
+            <p role="status" className="mt-2 text-sm text-amber-900">
+              Failed notifications could not be loaded. The rest of the page is not affected.
+              Refresh to try again.
+            </p>
+          ) : failures.length === 0 ? (
+            <p className="mt-2 text-sm">Every notification was delivered.</p>
+          ) : (
+            <ActivityDetails
+              summary={`Show ${plural(failures.length, "undelivered notification")}`}
+            >
+              <p className="mt-1 text-sm text-zinc-600">
+                Status notifications the platform could not deliver to your endpoints in the last{" "}
+                {NOTIFICATION_WINDOW_DAYS} days.
+              </p>
+              <NotificationFailures failures={failures} showApplication={!forApp} />
+            </ActivityDetails>
+          )}
+        </section>
       );
     }
     return (
@@ -680,14 +684,31 @@ export function ApplicationsPage({ appId }: { appId: string }) {
     active,
   );
   const operators = [...new Set(view?.instances.map(({ operator }) => operator))].sort();
-  const operationsSummary =
-    data?.activity === null
-      ? "Could not be loaded"
-      : operations.length === 0
-        ? active
-          ? "No matching operations"
-          : "None yet"
-        : plural(operations.length, "operation");
+  const operationsSection = (
+    <section className="mt-8 pb-10" aria-labelledby="operations-title">
+      <h2 id="operations-title" className="section-title">
+        Recent operations
+      </h2>
+      {data?.activity === null ? (
+        activityUnavailable
+      ) : operations.length === 0 ? (
+        <p className="mt-2 text-sm">
+          {active
+            ? "No operations match these filters."
+            : "No deployments, scalings or terminations yet."}
+        </p>
+      ) : (
+        <>
+          <ActivityDetails summary={`Show ${plural(operations.length, "operation")}`}>
+            <DeveloperOperations operations={operations} now={updatedAt} />
+          </ActivityDetails>
+          <p className="mt-6 text-xs text-zinc-600">
+            Open an application to compare CPU and memory usage across its instances.
+          </p>
+        </>
+      )}
+    </section>
+  );
 
   return (
     <>
@@ -718,19 +739,45 @@ export function ApplicationsPage({ appId }: { appId: string }) {
           {data && data.apps.length === 0 && (
             <>
               <p className="empty-table mt-6">You have no applications registered yet.</p>
-              <CollapsibleActivity title="Recent operations" summary={operationsSummary}>
-                {data.activity === null ? (
-                  activityUnavailable
-                ) : operations.length === 0 ? (
-                  <p className="mt-2 text-sm">No deployments, scalings or terminations yet.</p>
-                ) : (
-                  <DeveloperOperations operations={operations} now={updatedAt} />
-                )}
-              </CollapsibleActivity>
+              {operationsSection}
             </>
           )}
           {data && data.apps.length > 0 && (
             <>
+              <div className="zone-filters application-filters mt-6">
+                <Filter
+                  label="Application"
+                  value={filters.app}
+                  options={data.apps.map((app) => [app.appId, app.name])}
+                  onChange={(app) => update({ ...filters, app })}
+                />
+                <Filter
+                  label="Operator"
+                  value={filters.operator}
+                  options={operators.map((operator) => [operator, operator])}
+                  onChange={(operator) => update({ ...filters, operator })}
+                />
+                <Filter
+                  label="Zone"
+                  value={filters.zone}
+                  options={data.zones.map((zone) => [zone.edgeCloudZoneId, zone.edgeCloudZoneName])}
+                  onChange={(zone) => update({ ...filters, zone })}
+                />
+                <Filter
+                  label="Status"
+                  value={filters.health}
+                  options={APP_HEALTH_ORDER.map((health) => [health, healthLabels[health].label])}
+                  onChange={(health) => update({ ...filters, health })}
+                />
+              </div>
+              <FilterChips
+                filters={filters}
+                apps={data.apps}
+                zones={data.zones}
+                onRemove={(key) => update({ ...filters, [key]: "" })}
+                onClear={() => update(NO_FILTERS)}
+              />
+
               <dl className="metric-summary mt-6">
                 {[
                   [
@@ -767,42 +814,6 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                     </p>
                   )}
                 </div>
-                <div className="zone-filters application-filters mt-4">
-                  <Filter
-                    label="Application"
-                    value={filters.app}
-                    options={data.apps.map((app) => [app.appId, app.name])}
-                    onChange={(app) => update({ ...filters, app })}
-                  />
-                  <Filter
-                    label="Operator"
-                    value={filters.operator}
-                    options={operators.map((operator) => [operator, operator])}
-                    onChange={(operator) => update({ ...filters, operator })}
-                  />
-                  <Filter
-                    label="Zone"
-                    value={filters.zone}
-                    options={data.zones.map((zone) => [
-                      zone.edgeCloudZoneId,
-                      zone.edgeCloudZoneName,
-                    ])}
-                    onChange={(zone) => update({ ...filters, zone })}
-                  />
-                  <Filter
-                    label="Status"
-                    value={filters.health}
-                    options={APP_HEALTH_ORDER.map((health) => [health, healthLabels[health].label])}
-                    onChange={(health) => update({ ...filters, health })}
-                  />
-                </div>
-                <FilterChips
-                  filters={filters}
-                  apps={data.apps}
-                  zones={data.zones}
-                  onRemove={(key) => update({ ...filters, [key]: "" })}
-                  onClear={() => update(NO_FILTERS)}
-                />
                 {visible.length === 0 ? (
                   <p className="empty-table mt-3">No applications match these filters.</p>
                 ) : (
@@ -810,22 +821,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                 )}
               </section>
 
-              <CollapsibleActivity title="Recent operations" summary={operationsSummary}>
-                {data.activity === null ? (
-                  activityUnavailable
-                ) : operations.length === 0 ? (
-                  <p className="mt-2 text-sm">
-                    {active
-                      ? "No operations match these filters."
-                      : "No deployments, scalings or terminations yet."}
-                  </p>
-                ) : (
-                  <DeveloperOperations operations={operations} now={updatedAt} />
-                )}
-                <p className="mt-6 text-xs text-zinc-600">
-                  Open an application to compare CPU and memory usage across its instances.
-                </p>
-              </CollapsibleActivity>
+              {operationsSection}
             </>
           )}
           {notifications(filters.app, true)}

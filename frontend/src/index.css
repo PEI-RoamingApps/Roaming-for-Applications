@@ -306,22 +306,11 @@
     font-weight: 550;
   }
 
-  .activity-disclosure {
-    border-block-start: 1px solid #e4e4e7;
-  }
-
-  .activity-disclosure > summary {
+  .activity-summary {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: .25rem .75rem;
     min-height: 44px;
-    align-content: center;
+    align-items: center;
     cursor: pointer;
-  }
-
-  .activity-disclosure[open] > summary {
-    margin-block-end: .25rem;
   }
 
   .monitoring-warning {

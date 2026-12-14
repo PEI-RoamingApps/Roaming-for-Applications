@@ -280,10 +280,15 @@ it("keeps list filters when opening an application and returning", async () => {
   expect(table("Applications")).not.toContain("Shop");
 });
 
-function disclosure(root: HTMLElement, title: string) {
-  return [...root.querySelectorAll("details")].find((item) =>
-    item.querySelector("summary")?.textContent?.includes(title),
+function section(root: HTMLElement, title: string) {
+  const heading = [...root.querySelectorAll("h2")].find(
+    (item) => item.textContent?.trim() === title,
   );
+  return heading?.closest("section") ?? null;
+}
+
+function disclosure(root: HTMLElement, title: string) {
+  return section(root, title)?.querySelector("details") ?? null;
 }
 
 it("keeps recent operations and failed notifications collapsed with counts until opened", async () => {
@@ -304,6 +309,15 @@ it("keeps recent operations and failed notifications collapsed with counts until
   await act(async () => notifications?.querySelector("summary")?.click());
   expect(notifications?.open).toBe(true);
   expect(table("Failed notifications")).toContain("HTTP 503");
+});
+
+it("keeps failed-notification load errors visible instead of collapsing them", async () => {
+  const { element } = await start("applications", {
+    [`${developerApi}/notification-failures`]: 503,
+  });
+  const notifications = section(element, "Failed notifications");
+  expect(notifications?.querySelector("details")).toBeNull();
+  expect(notifications?.textContent).toContain("Failed notifications could not be loaded.");
 });
 
 it("shows one application with its instances on each operator", async () => {
