@@ -4,14 +4,14 @@ import { expect, it } from "vitest";
 const config = readFileSync(new URL("../../nginx.conf", import.meta.url), "utf8");
 const zone = "9b829776-ba2a-41c5-853a-796a4a0fee14";
 
-it('matches only the ten monitoring paths and the exact session path', () => {
-  const expression = config.match(/location ~ "([^"]+)"/)
-  expect(expression).not.toBeNull()
-  const monitoringPath = new RegExp(expression![1])
+it("matches only the ten monitoring paths and the exact session path", () => {
+  const expression = config.match(/location ~ "([^"]+)"/);
+  expect(expression).not.toBeNull();
+  const monitoringPath = new RegExp(expression![1]);
   const allowed = [
-    '/zones',
-    '/zones/capacity',
-    '/federation',
+    "/zones",
+    "/zones/capacity",
+    "/federation",
     `/zones/${zone}/resource-usage`,
     `/zones/${zone}/node-resource-usage`,
     `/zones/${zone}/resource-usage/history`,
@@ -33,7 +33,7 @@ it('matches only the ten monitoring paths and the exact session path', () => {
     "/api/oeg/platform/v1/monitoring/federation-extra",
     "/api/oeg/platform/v1/monitoring/zones/all/resource-usage",
     `/api/oeg/platform/v1/monitoring/zones/${zone}/other`,
-    '/api/oeg/platform/v1/monitoring/zones/capacity/extra',
+    "/api/oeg/platform/v1/monitoring/zones/capacity/extra",
     `/api/oeg/platform/v1/monitoring/zones/${zone}/capacity`,
     `/api/oeg/platform/v1/monitoring/zones/${zone}/resource-usage/history/comparison/extra`,
   ])
@@ -46,29 +46,29 @@ it('matches only the ten monitoring paths and the exact session path', () => {
 it("restricts methods, cookies, caching and upstream destinations", () => {
   expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(5);
   expect(config.match(/if \(\$request_method != POST\) \{ return 405; \}/g)).toHaveLength(2);
-  expect(config.match(/if \(\$request_method != DELETE\) \{ return 405; \}/g)).toHaveLength(1);
+  expect(config.match(/if \(\$request_method != DELETE\) \{ return 405; \}/g)).toHaveLength(2);
   expect(
     config.match(/if \(\$request_method !~ \^\(GET\|POST\)\$\) \{ return 405; \}/g),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
   expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(
-    9,
+    11,
   );
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(9);
-  expect(config.match(/proxy_cache off/g)).toHaveLength(9);
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(9);
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(11);
+  expect(config.match(/proxy_cache off/g)).toHaveLength(11);
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(11);
   expect(config).toContain("access_log off;");
   expect(config).toContain("server portal.oop.svc.cluster.local:80;");
   expect(config).toContain("proxy_pass http://portal_backend$uri$is_args$args;");
   expect(config).not.toContain("$request_uri");
   expect(config).toContain("location = /api { return 404; }");
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(9);
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(11);
 });
 
-it("opens only the developer reads, registration and deployment writes, federation, alerts and renewal", () => {
+it("opens only the developer reads and specified application, usage, federation and alert routes", () => {
   const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)].map(
     ([, expression, body]) => ({ path: new RegExp(expression), body }),
   );
-  expect(locations).toHaveLength(8);
+  expect(locations).toHaveLength(10);
   const applications = "/api/oeg/edge-application-management/v0.1alpha1";
   const developer = "/api/oeg/platform/v1/developer";
   const partners = "/api/oeg/platform/v1/federation/partners";
@@ -125,14 +125,26 @@ it("opens only the developer reads, registration and deployment writes, federati
     expect(match(path)).toHaveLength(1);
     expect(match(path)[0].body).toContain("$request_method != POST");
   }
-  const writeLocations = locations.filter(
-    (item) =>
-      readWrite.some((path) => item.path.test(path)) ||
-      writes.some((path) => item.path.test(path)) ||
-      deletions.some((path) => item.path.test(path)),
+  const subscriptions = `${developer}/usage-subscriptions`;
+  const collection = match(subscriptions);
+  expect(collection).toHaveLength(1);
+  expect(collection[0].body).toContain("$request_method !~ ^(GET|POST)$");
+  const subscription = match(`${subscriptions}/${zone}`);
+  expect(subscription).toHaveLength(1);
+  expect(subscription[0].body).toContain("$request_method != DELETE");
+
+  const writePaths = [
+    ...readWrite,
+    ...deletions,
+    ...writes,
+    subscriptions,
+    `${subscriptions}/${zone}`,
+  ];
+  const writeLocations = locations.filter((item) =>
+    writePaths.some((path) => item.path.test(path)),
   );
-  expect(writeLocations).toHaveLength(4);
-  // Writes keep the port in Host: the Portal compares it with Origin.
+  expect(writeLocations).toHaveLength(6);
+  // Only write locations keep the port in Host: the Portal compares it with Origin.
   expect(
     locations.filter((item) => item.body.includes("proxy_set_header Host $http_host;")),
   ).toEqual(writeLocations);
@@ -155,6 +167,9 @@ it("opens only the developer reads, registration and deployment writes, federati
     `${developer}/applications/${zone}/resource-usage/`,
     `${developer}/applications/${zone}/resource-usage/history/comparison`,
     `${developer}/applications/${zone}/resource-usage/history/extra`,
+    `${developer}/usage-subscriptions/`,
+    `${developer}/usage-subscriptions/all`,
+    `${developer}/usage-subscriptions/${zone}/extra`,
     "/api/oeg/edge-application-management/v0x1alpha1/apps",
     "/api/oeg/platform/v1/federation/identity",
     "/api/oeg/platform/v1/federation/agreements",

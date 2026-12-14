@@ -96,7 +96,22 @@ const answers: Record<string, unknown> = {
       attempt: 2,
     }),
   ],
+  [`${developerApi}/usage-subscriptions`]: [],
 };
+const subscriptionId = "5d0c7b1e-2f4a-4c8e-9a6b-1c2d3e4f5a6b";
+const subscription = (overrides: Record<string, unknown> = {}) => ({
+  subscription_id: subscriptionId,
+  app_id: "app-video",
+  metric: "cpu_millicores",
+  threshold: 1500,
+  sink: "https://hooks.example/usage",
+  created_at: at,
+  level: "above",
+  last_value: 2100,
+  last_checked_at: at,
+  last_notification: { attempted_at: at, delivered: false, reason: "http_error", http_status: 503 },
+  ...overrides,
+});
 
 async function start(
   hash: string,
@@ -124,6 +139,7 @@ async function start(
     requests.push({ method, path, body });
     requestUrls.push(url);
     const reply = replies[`${method} ${path}`] ?? replies[path];
+    if (typeof reply === "function") return (reply as (init?: RequestInit) => Response)(init);
     if (typeof reply === "number") return new Response(null, { status: reply });
     if (reply !== undefined) return Response.json(reply);
     if (path === "/api/auth/me") return Response.json(user);
@@ -151,6 +167,7 @@ async function start(
     requests,
     paths: () => requests.map((request) => request.path),
     urls: () => requestUrls,
+    calls: () => fetchMock.mock.calls.map(([url, init]) => ({ url: String(url), init })),
   };
 }
 
@@ -345,7 +362,16 @@ it("keeps instance details scannable and reveals technical metadata on demand", 
   const shell = instanceShell(ui.element);
   expect(
     [...(shell?.querySelectorAll("thead th") ?? [])].map((header) => header.textContent),
-  ).toEqual(["Instance", "Status", "Operator", "Zone", "Access endpoints", "CPU", "Memory", "Actions"]);
+  ).toEqual([
+    "Instance",
+    "Status",
+    "Operator",
+    "Zone",
+    "Access endpoints",
+    "CPU",
+    "Memory",
+    "Actions",
+  ]);
 
   const row = instanceRow(ui.element, `${secondId}-name`);
   expect(row?.textContent).toContain("Running");
@@ -435,9 +461,9 @@ it("groups the application context, freshness, and page actions in the detail he
 
   const actions = header?.querySelector('[role="group"][aria-label="Application page actions"]');
   expect(actions).not.toBeNull();
-  expect([...actions!.querySelectorAll("button")].map((button) => button.textContent?.trim())).toEqual(
-    ["Deploy", "Unregister Application", "Refresh"],
-  );
+  expect(
+    [...actions!.querySelectorAll("button")].map((button) => button.textContent?.trim()),
+  ).toEqual(["Deploy", "Unregister Application", "Refresh"]);
   expect(header?.textContent).not.toContain("Refresh usage");
   expect(header?.textContent).not.toContain("Refresh history");
 });
@@ -1282,4 +1308,165 @@ it("rejects failed notifications with an unknown reason", async () => {
     ],
   });
   expect(element.textContent).toContain("Failed notifications could not be loaded.");
+});
+
+const usagePath = `${developerApi}/usage-subscriptions`;
+
+async function fillUsageForm(root: HTMLElement, label: string, value: string) {
+  const field = [...root.querySelectorAll("label")]
+    .find((item) => item.textContent?.trim().startsWith(label))
+    ?.querySelector<HTMLInputElement | HTMLSelectElement>("input, select");
+  if (!field) throw new Error(`Missing field: ${label}`);
+  const prototype = field instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(prototype.prototype, "value")?.set?.call(field, value);
+    field.dispatchEvent(
+      new Event(field instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }),
+    );
+  });
+}
+
+function usageStore(initial: unknown[]) {
+  const store = [...initial];
+  return {
+    store,
+    replies: {
+      [usagePath]: (init?: RequestInit) => {
+        if (init?.method === "POST") {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          const created = subscription({
+            ...body,
+            subscription_id: "7e1d2c3b-4a5f-4e6d-8c7b-9a0b1c2d3e4f",
+            level: "unknown",
+            last_value: null,
+            last_checked_at: null,
+            last_notification: null,
+          });
+          store.push(created);
+          return Response.json(created, { status: 201 });
+        }
+        return Response.json(store);
+      },
+      [`${usagePath}/${subscriptionId}`]: (init?: RequestInit) => {
+        if (init?.method !== "DELETE") return new Response(null, { status: 405 });
+        store.splice(0, store.length, ...store.filter((item) => item !== initial[0]));
+        return new Response(null, { status: 204 });
+      },
+    },
+  };
+}
+
+it("shows the application's usage notifications with the level and a failed delivery", async () => {
+  const other = subscription({
+    subscription_id: "8f2e3d4c-5b6a-4f7e-9d8c-0b1a2c3d4e5f",
+    app_id: "app-shop",
+    sink: "https://hooks.example/shop",
+  });
+  const { table, element } = await start("applications/app-video", {
+    [usagePath]: [subscription(), other],
+  });
+  const usage = table("Usage notifications") ?? "";
+  expect(usage).toContain("CPU above 1.5 cores");
+  expect(usage).toContain("https://hooks.example/usage");
+  expect(usage).toContain("Above the limit");
+  expect(usage).toContain("Last read 2.1 cores");
+  expect(usage).toContain("Not delivered");
+  expect(usage).toContain("HTTP 503");
+  expect(usage).not.toContain("hooks.example/shop");
+  expect(element.querySelector('form[aria-label="Add a usage notification"]')).not.toBeNull();
+});
+
+it("adds a usage notification in the developer's units", async () => {
+  const { store, replies } = usageStore([]);
+  const { element, table, calls } = await start("applications/app-video", replies);
+  expect(element.textContent).toContain("No usage notifications for this application yet.");
+  const form = element.querySelector<HTMLFormElement>(
+    'form[aria-label="Add a usage notification"]',
+  )!;
+  await fillUsageForm(form, "Resource", "memory_bytes");
+  await fillUsageForm(form, "Limit", "512");
+  await fillUsageForm(form, "Your endpoint", "https://hooks.example/memory");
+  await click(form, "Add notification");
+  await act(async () => {});
+  const post = calls().find((call) => call.init?.method === "POST");
+  expect(post?.url).toBe(usagePath);
+  expect(JSON.parse(String(post?.init?.body))).toEqual({
+    app_id: "app-video",
+    metric: "memory_bytes",
+    threshold: 512 * 1024 * 1024,
+    sink: "https://hooks.example/memory",
+  });
+  expect(store).toHaveLength(1);
+  expect(form.textContent).toContain("You will be notified when memory goes above 512 MiB.");
+  expect(table("Usage notifications")).toContain("Memory above 512 MiB");
+  expect(table("Usage notifications")).toContain("Not measured yet");
+  expect(table("Usage notifications")).toContain("None yet");
+});
+
+it("checks the limit and endpoint before asking the platform", async () => {
+  const { element, calls } = await start("applications/app-video");
+  const form = element.querySelector<HTMLFormElement>(
+    'form[aria-label="Add a usage notification"]',
+  )!;
+  await fillUsageForm(form, "Limit", "0");
+  await fillUsageForm(form, "Your endpoint", "https://hooks.example/cpu");
+  await click(form, "Add notification");
+  expect(form.textContent).toContain("Enter a limit greater than zero.");
+  await fillUsageForm(form, "Limit", "2");
+  await fillUsageForm(form, "Your endpoint", "http://hooks.example/cpu");
+  await click(form, "Add notification");
+  expect(form.textContent).toContain("The endpoint must be an https:// URL.");
+  expect(calls().some((call) => call.init?.method === "POST")).toBe(false);
+});
+
+it.each([
+  [409, "maximum number of usage notifications"],
+  [422, "did not accept these values"],
+  [403, "not allowed to manage notifications"],
+])("explains a refused usage notification (HTTP %i)", async (status, message) => {
+  const { element } = await start("applications/app-video", {
+    [usagePath]: (init?: RequestInit) =>
+      init?.method === "POST" ? new Response(null, { status }) : Response.json([]),
+  });
+  const form = element.querySelector<HTMLFormElement>(
+    'form[aria-label="Add a usage notification"]',
+  )!;
+  await fillUsageForm(form, "Limit", "1");
+  await fillUsageForm(form, "Your endpoint", "https://hooks.example/cpu");
+  await click(form, "Add notification");
+  await act(async () => {});
+  expect(form.textContent).toContain(message);
+});
+
+it("removes a usage notification after confirmation", async () => {
+  const { store, replies } = usageStore([subscription()]);
+  const { element, table, calls } = await start("applications/app-video", replies);
+  const section = element.querySelector<HTMLElement>(
+    '[aria-labelledby="usage-notifications-title"]',
+  )!;
+  await click(section, "Remove CPU above 1.5 cores");
+  await click(section, "Cancel");
+  expect(calls().some((call) => call.init?.method === "DELETE")).toBe(false);
+  await click(section, "Remove CPU above 1.5 cores");
+  await click(section, "Confirm remove");
+  await act(async () => {});
+  const removal = calls().find((call) => call.init?.method === "DELETE");
+  expect(removal?.url).toBe(`${usagePath}/${subscriptionId}`);
+  expect(store).toHaveLength(0);
+  expect(table("Usage notifications")).toBeNull();
+  expect(element.textContent).toContain("No usage notifications for this application yet.");
+});
+
+it("keeps the application page when usage notifications cannot be loaded", async () => {
+  const { element, table } = await start("applications/app-video", { [usagePath]: 503 });
+  expect(table("Instances")).toContain("Operator A");
+  expect(element.textContent).toContain("Usage notifications could not be loaded.");
+  expect(element.querySelector('form[aria-label="Add a usage notification"]')).toBeNull();
+});
+
+it("rejects usage notifications with an unknown metric", async () => {
+  const { element } = await start("applications/app-video", {
+    [usagePath]: [subscription({ metric: "disk" })],
+  });
+  expect(element.textContent).toContain("Usage notifications could not be loaded.");
 });

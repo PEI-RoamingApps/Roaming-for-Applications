@@ -8,6 +8,7 @@ import { AccessEndpoints } from "../components/AccessEndpoints";
 import { ConfirmApplicationAction } from "../components/ConfirmApplicationAction";
 import { DeveloperOperations, failureReasonText } from "../components/DeveloperOperations";
 import { NotificationFailures } from "../components/NotificationFailures";
+import { UsageSubscriptions } from "../components/UsageSubscriptions";
 import { MonitoringStatus } from "../components/MonitoringStatus";
 import { useSession } from "../components/SessionGuard";
 import { StatusLabel, type StatusTone } from "../components/StatusLabel";
@@ -701,6 +702,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                 </>
               )}
             </section>
+            <UsageSubscriptions appId={selected.app.appId} />
             {notifications(selected.app.appId)}
           </>
         )}
