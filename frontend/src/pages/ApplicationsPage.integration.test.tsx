@@ -29,6 +29,26 @@ const operation = (id: string, type: string, status: string, reason: string | nu
   completed_at: "2026-12-12T10:01:05Z",
   instances: type === "deploy" ? [{ app_instance_id: "in-2", edge_cloud_zone_id: "zone-b" }] : [],
 });
+const notification = (
+  id: string,
+  appId: string | null,
+  appName: string | null,
+  overrides: Record<string, unknown> = {},
+) => ({
+  delivery_id: id,
+  state: "failed",
+  reason: "failed",
+  http_status: null,
+  attempt: 1,
+  attempted_at: at,
+  api_family: "edge-application-management",
+  sink: "https://hooks.example/notify",
+  operation_id: "9f1c6a2e-1111-4c3b-8d7e-2a1b3c4d5e6f",
+  operation_type: "deploy",
+  app_id: appId,
+  app_name: appName,
+  ...overrides,
+});
 const answers: Record<string, unknown> = {
   [`${eam}/apps`]: [
     { appId: "app-shop", name: "Shop", version: "2.0" },
@@ -56,6 +76,15 @@ const answers: Record<string, unknown> = {
   [`${developerApi}/operations`]: [
     operation("op-1", "deploy", "FAILED", "timed_out"),
     operation("op-2", "terminate", "FAILED", "failed"),
+  ],
+  [`${developerApi}/notification-failures`]: [
+    notification("nf-1", "app-video", "Video", { reason: "http_error", http_status: 503 }),
+    notification("nf-2", "app-shop", "Shop", {
+      state: "skipped",
+      reason: "credential_expired",
+      attempted_at: null,
+      attempt: 2,
+    }),
   ],
 };
 
@@ -112,7 +141,14 @@ it("keeps operators out of the developer page, and gives both menus to who has b
   const both = await start("applications", {
     user: { ...operator, roles: ["operator", "app-provider"] },
   });
-  expect(both.links).toEqual(["Overview", "Zones", "Federation", "Alerts", "History", "Applications"]);
+  expect(both.links).toEqual([
+    "Overview",
+    "Zones",
+    "Federation",
+    "Alerts",
+    "History",
+    "Applications",
+  ]);
   expect(both.element.querySelector("h1")?.textContent).toBe("Applications");
 });
 
@@ -308,4 +344,62 @@ it("clears the previous developer's readings when the Portal changes subject", a
   });
   expect(ui.element.textContent).not.toContain("0.75 vCPU");
   expect(ui.element.textContent).not.toContain("Owner app");
+});
+
+it("lists notifications that were not delivered, with a plain reason", async () => {
+  const { table, paths } = await start("applications");
+  const failures = table("Failed notifications") ?? "";
+  expect(failures).toContain("Your endpoint answered HTTP 503.");
+  expect(failures).toContain("Not sent: the token for your endpoint has expired.");
+  expect(failures).toContain("Time not recorded");
+  expect(failures).toContain("Attempt 2");
+  expect(failures).toContain("https://hooks.example/notify");
+  expect(failures).toContain("Application status");
+  expect(failures).toContain("Deployment 9f1c6a2e");
+  const request = paths().find((path) => path.includes("/notification-failures?"));
+  expect(request).toMatch(/since=\d{4}-\d{2}-\d{2}T.*&limit=50/);
+});
+
+it("filters failed notifications by application and shows them on the application page", async () => {
+  const filtered = await start("applications?app=app-shop");
+  expect(filtered.table("Failed notifications")).toContain("token for your endpoint has expired");
+  expect(filtered.table("Failed notifications")).not.toContain("HTTP 503");
+  await filtered.unmount();
+  const detail = await start("applications/app-video");
+  const failures = detail.table("Failed notifications") ?? "";
+  expect(failures).toContain("HTTP 503");
+  expect(failures).not.toContain("expired");
+  expect(
+    detail.element.querySelector('[aria-label="Failed notifications"] th[scope="col"]'),
+  ).not.toBeNull();
+  expect(failures).not.toContain("Video");
+});
+
+it("says so when every notification was delivered", async () => {
+  const { element, table } = await start("applications", {
+    [`${developerApi}/notification-failures`]: [],
+  });
+  expect(table("Failed notifications")).toBeNull();
+  expect(element.textContent).toContain("Every notification was delivered.");
+});
+
+it.each([503, 404])(
+  "keeps the page when failed notifications cannot be loaded (HTTP %i)",
+  async (status) => {
+    const { element, table } = await start("applications", {
+      [`${developerApi}/notification-failures`]: status,
+    });
+    expect(table("Applications")).toContain("Video");
+    expect(table("Recent operations")).not.toBeNull();
+    expect(element.textContent).toContain("Failed notifications could not be loaded.");
+  },
+);
+
+it("rejects failed notifications with an unknown reason", async () => {
+  const { element } = await start("applications", {
+    [`${developerApi}/notification-failures`]: [
+      notification("nf-9", null, null, { reason: "something" }),
+    ],
+  });
+  expect(element.textContent).toContain("Failed notifications could not be loaded.");
 });

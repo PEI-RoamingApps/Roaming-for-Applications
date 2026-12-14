@@ -3,6 +3,7 @@ import type {
   AppInstance,
   Application,
   DeveloperAlert,
+  DeveloperNotificationFailure,
   DeveloperOperation,
   EdgeCloudZone,
 } from "../types/developerApi";
@@ -13,6 +14,18 @@ import { oegRequest } from "./oegRequest";
 const APPLICATIONS_URL = "/api/oeg/edge-application-management/v0.1alpha1";
 const DEVELOPER_URL = "/api/oeg/platform/v1/developer";
 const ALERT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+export const NOTIFICATION_WINDOW_DAYS = 7;
+const NOTIFICATION_LIMIT = 50;
+const notificationReasons = [
+  "http_error",
+  "timeout",
+  "unreachable",
+  "gone",
+  "credential_expired",
+  "credential_revoked",
+  "credential_unusable",
+  "failed",
+];
 
 export type DeveloperActivity = { alerts: DeveloperAlert[]; operations: DeveloperOperation[] };
 export type DeveloperMonitoring = {
@@ -22,6 +35,8 @@ export type DeveloperMonitoring = {
   zones: EdgeCloudZone[];
   /** Null when it could not be loaded: the rest of the page still works. */
   activity: DeveloperActivity | null;
+  /** Notifications not delivered in the last week; null when they could not be loaded. */
+  notifications: DeveloperNotificationFailure[] | null;
 };
 
 /** Checks that the answer is a list whose rows carry these text fields. */
@@ -68,6 +83,55 @@ function parseAlerts(value: unknown): DeveloperAlert[] {
   return alerts;
 }
 
+export function parseNotificationFailures(value: unknown): DeveloperNotificationFailure[] {
+  const failures = rows<DeveloperNotificationFailure>(value, "notification", [
+    "delivery_id",
+    "api_family",
+    "sink",
+    "operation_id",
+    "operation_type",
+  ]);
+  for (const failure of failures) {
+    oneOf(failure.state, ["failed", "gone", "skipped"], "notification.state");
+    oneOf(failure.reason, notificationReasons, "notification.reason");
+    if (failure.attempted_at !== null)
+      awareTimestamp(failure.attempted_at, "notification.attempted_at");
+    if (
+      failure.http_status !== null &&
+      !(
+        Number.isInteger(failure.http_status) &&
+        failure.http_status >= 100 &&
+        failure.http_status < 600
+      )
+    )
+      throw new MonitoringValidationError("notification.http_status");
+    if (!Number.isInteger(failure.attempt) || failure.attempt < 1)
+      throw new MonitoringValidationError("notification.attempt");
+    if (failure.app_name !== null) text(failure.app_name, "notification.app_name");
+    if (failure.app_id !== null) text(failure.app_id, "notification.app_id");
+  }
+  return failures;
+}
+
+async function loadNotifications(
+  signal: AbortSignal,
+): Promise<DeveloperNotificationFailure[] | null> {
+  const query = new URLSearchParams({
+    since: new Date(Date.now() - NOTIFICATION_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    limit: String(NOTIFICATION_LIMIT),
+  });
+  try {
+    return parseNotificationFailures(
+      await oegRequest("GET", `${DEVELOPER_URL}/notification-failures?${query}`, signal),
+    );
+  } catch (error) {
+    // Same as activity: only a lost session hides the whole page.
+    if (signal.aborted || (error instanceof MonitoringApiError && error.status === 401))
+      throw error;
+    return null;
+  }
+}
+
 async function loadActivity(signal: AbortSignal): Promise<DeveloperActivity | null> {
   const since = new URLSearchParams({
     since: new Date(Date.now() - ALERT_WINDOW_MS).toISOString(),
@@ -105,7 +169,7 @@ async function loadDeployments(signal: AbortSignal): Promise<AppDeployment[]> {
 /** Everything the signed-in developer may see about their own applications. */
 export async function loadDeveloperMonitoring(signal: AbortSignal): Promise<DeveloperMonitoring> {
   const read = (path: string) => oegRequest("GET", `${APPLICATIONS_URL}${path}`, signal);
-  const [apps, instances, deployments, zones, activity] = await Promise.all([
+  const [apps, instances, deployments, zones, activity, notifications] = await Promise.all([
     read("/apps").then((body) => rows<Application>(body, "application", ["appId", "name"])),
     read("/appinstances").then((body) =>
       rows<AppInstance>(body, "instance", ["appInstanceId", "appId", "name", "status"]),
@@ -115,6 +179,7 @@ export async function loadDeveloperMonitoring(signal: AbortSignal): Promise<Deve
       rows<EdgeCloudZone>(body, "zone", ["edgeCloudZoneId", "edgeCloudZoneName"]),
     ),
     loadActivity(signal),
+    loadNotifications(signal),
   ]);
-  return { apps, instances, deployments, zones, activity };
+  return { apps, instances, deployments, zones, activity, notifications };
 }
