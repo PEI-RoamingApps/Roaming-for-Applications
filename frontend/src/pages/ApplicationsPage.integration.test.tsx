@@ -327,8 +327,12 @@ it("shows one application with its instances on each operator", async () => {
   expect(table("Instances")).toContain("Operator B");
 });
 
+function instanceShell(root: HTMLElement) {
+  return root.querySelector('.table-shell[aria-label="Instances"]');
+}
+
 function instanceRow(root: HTMLElement, name: string) {
-  const shell = root.querySelector('.table-shell[aria-label="Instances"]');
+  const shell = instanceShell(root);
   return (
     [...(shell?.querySelectorAll("tbody tr") ?? [])].find((row) =>
       row.querySelector('th[scope="row"]')?.textContent?.includes(name),
@@ -338,7 +342,7 @@ function instanceRow(root: HTMLElement, name: string) {
 
 it("keeps instance details scannable and reveals technical metadata on demand", async () => {
   const ui = await start(`applications/${appId}`, { ...inventory, [url]: consumption() });
-  const shell = ui.element.querySelector('.table-shell[aria-label="Instances"]');
+  const shell = instanceShell(ui.element);
   expect(
     [...(shell?.querySelectorAll("thead th") ?? [])].map((header) => header.textContent),
   ).toEqual(["Instance", "Status", "Operator", "Zone", "Access endpoints", "CPU", "Memory", "Actions"]);
@@ -356,6 +360,8 @@ it("keeps instance details scannable and reveals technical metadata on demand", 
   expect(details!.textContent).toContain(secondId);
   expect(details!.textContent).toContain(appId);
   expect(details!.textContent).toContain(zone);
+  expect(details!.textContent).toContain("Operator ID");
+  expect(details!.textContent).toContain("Local provider");
 
   await act(async () => details!.querySelector("summary")?.click());
   expect(details!.open).toBe(true);
@@ -617,6 +623,12 @@ it("keeps unavailable remote instances explicit and rejects another app's histor
     [`${url}/history`]: { ...consumption(true), app_id: otherId },
   });
   expect(ui.table("Instances")).toContain("Unavailable · Remote or unverified zone");
+  const remote = instanceRow(ui.element, `${secondId}-name`);
+  const details = [...(remote?.querySelectorAll("details") ?? [])].find(
+    (item) => item.querySelector("summary")?.textContent === "Technical details",
+  );
+  expect(details?.textContent).toContain("Operator ID");
+  expect(details?.textContent).toContain("Unavailable");
   expect(ui.element.querySelector(".history-chart")).toBeNull();
   expect(ui.element.textContent).not.toContain("0.75 vCPU");
 });

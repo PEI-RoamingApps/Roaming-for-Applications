@@ -342,7 +342,9 @@ function ApplicationDetails({
               <tbody>
                 {summary.instances.map((instance) => {
                   const row = usage.data?.instances[instance.appInstanceId.toLowerCase()];
-                  const matches = row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  const hasReading =
+                    row && row.zone_id === instance.edgeCloudZoneId?.toLowerCase();
+                  const operatorId = hasReading ? row.operator_id : null;
                   const deployment = summary.deployments.find((item) =>
                     item.appInstances.includes(instance.appInstanceId),
                   );
@@ -371,14 +373,12 @@ function ApplicationDetails({
                                 <code>{instance.edgeCloudZoneId ?? "Not placed"}</code>
                               </dd>
                             </div>
-                            {matches && row.operator_id && (
-                              <div>
-                                <dt>Operator ID</dt>
-                                <dd>
-                                  <code>{row.operator_id}</code>
-                                </dd>
-                              </div>
-                            )}
+                            <div>
+                              <dt>Operator ID</dt>
+                              <dd>
+                                <code>{operatorId ?? "Unavailable"}</code>
+                              </dd>
+                            </div>
                           </dl>
                         </details>
                       </th>
@@ -390,7 +390,7 @@ function ApplicationDetails({
                           })}
                         />
                       </td>
-                      <td>{matches && row.operator_id ? row.operator_id : instance.operator}</td>
+                      <td>{operatorId ?? instance.operator}</td>
                       <td>{instance.zoneName}</td>
                       <td>
                         {instance.componentEndpointInfo?.length ? (
@@ -399,7 +399,7 @@ function ApplicationDetails({
                           "Not available"
                         )}
                       </td>
-                      {matches && row.reason === "remote_or_unverified_zone" ? (
+                      {hasReading && row.reason === "remote_or_unverified_zone" ? (
                         <td colSpan={2}>Unavailable · Remote or unverified zone</td>
                       ) : (
                         resourceKeys.map((metric) => (
@@ -409,7 +409,7 @@ function ApplicationDetails({
                             ) : (
                               <MeasurementValue
                                 metric={metric}
-                                item={matches ? row.readings[0]?.[metric] : undefined}
+                                item={hasReading ? row.readings[0]?.[metric] : undefined}
                               />
                             )}
                           </td>
