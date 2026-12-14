@@ -55,6 +55,12 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
   const second = ids.includes(secondary) && secondary !== first ? secondary : "";
   const selected = second ? [first, second] : [first];
   const grid = (data?.totals ?? []).map((row) => ({ time: Date.parse(row.timestamp!) }));
+  const reading = (id: string, index: number, metric: Resource) =>
+    id ? data?.instances[id]?.readings[index]?.[metric] : data?.totals[index]?.[metric];
+  const hasMeasurements = grid.some((_, index) =>
+    selected.some((id) => resourceKeys.some((metric) => reading(id, index, metric)?.value != null)),
+  );
+  const unavailable = selected.filter((id) => id && data?.instances[id]?.reason);
   return (
     <section className="mt-8" aria-labelledby="usage-history">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -115,48 +121,51 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
         </label>
       </div>
       <MonitoringStatus label="consumption history" endpoint={history} />
-      {data &&
-        (grid.length === 0 ? (
-          <p className="empty-table mt-3">History unavailable for this period.</p>
-        ) : (
-          <>
-            <p className="mt-2 text-xs text-zinc-600">
-              {historyTime(grid[0].time)} to {historyTime(grid[grid.length - 1].time)} UTC · Gaps
-              indicate unavailable measurements.
+      {data && (
+        <>
+          {unavailable.map((id) => (
+            <p key={id} className="mt-2 text-sm text-amber-900">
+              {label(id)} · History unavailable
             </p>
-            {selected
-              .filter((id) => id && data.instances[id].reason)
-              .map((id) => (
-                <p key={id} className="mt-2 text-sm text-amber-900">
-                  {label(id)} · History unavailable
-                </p>
-              ))}
-            <div className="history-chart-grid mt-4">
-              {resourceKeys.map((metric) => (
-                <ResourceHistoryChart
-                  key={metric}
-                  title={historicalMetrics[metric].name}
-                  grid={grid}
-                  lines={selected.map((id, index) => ({
-                    key: id || "total",
-                    metric,
-                    name: label(id),
-                    color: index ? "#b45309" : historicalMetrics[metric].color,
-                    values: data.totals.map((total, n) => {
-                      const item = id ? data.instances[id].readings[n]?.[metric] : total[metric];
-                      return {
-                        verified: item?.quality === "verified" ? item.value : null,
-                        provisional: item?.quality === "provisional" ? item.value : null,
-                        quality:
-                          item?.quality === "provisional" ? "Incomplete coverage" : "Unavailable",
-                      };
-                    }),
-                  }))}
-                />
-              ))}
-            </div>
-          </>
-        ))}
+          ))}
+          {grid.length === 0 ? (
+            <p className="empty-table mt-3">History unavailable for this period.</p>
+          ) : !hasMeasurements ? (
+            <p className="empty-table mt-3">No measurements for this period.</p>
+          ) : (
+            <>
+              <p className="mt-2 text-xs text-zinc-600">
+                {historyTime(grid[0].time)} to {historyTime(grid[grid.length - 1].time)} UTC · Gaps
+                indicate unavailable measurements.
+              </p>
+              <div className="history-chart-grid mt-4">
+                {resourceKeys.map((metric) => (
+                  <ResourceHistoryChart
+                    key={metric}
+                    title={historicalMetrics[metric].name}
+                    grid={grid}
+                    lines={selected.map((id, index) => ({
+                      key: id || "total",
+                      metric,
+                      name: label(id),
+                      color: index ? "#b45309" : historicalMetrics[metric].color,
+                      values: data.totals.map((total, n) => {
+                        const item = id ? data.instances[id].readings[n]?.[metric] : total[metric];
+                        return {
+                          verified: item?.quality === "verified" ? item.value : null,
+                          provisional: item?.quality === "provisional" ? item.value : null,
+                          quality:
+                            item?.quality === "provisional" ? "Incomplete coverage" : "Unavailable",
+                        };
+                      }),
+                    }))}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
     </section>
   );
 }

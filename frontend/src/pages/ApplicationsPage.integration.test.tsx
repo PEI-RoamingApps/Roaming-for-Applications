@@ -552,6 +552,25 @@ function consumption(history = false) {
   };
 }
 
+function withoutMeasurements() {
+  const base = consumption(true);
+  const blank = (row: (typeof base.totals)[number]) => ({
+    ...row,
+    cpu_millicores: metric(null),
+    memory_bytes: metric(null),
+  });
+  return {
+    ...base,
+    totals: base.totals.map(blank),
+    instances: Object.fromEntries(
+      Object.entries(base.instances).map(([id, item]) => [
+        id,
+        { ...item, readings: item.readings.map(blank) },
+      ]),
+    ),
+  };
+}
+
 const inventory = {
   [`${eam}/apps`]: [
     { appId, name: "Owner app", version: "1" },
@@ -599,6 +618,51 @@ it("compares two authorized instances on one grid and discards results on naviga
   expect(ui.element.querySelector("h1")?.textContent).toBe("Second app");
   expect(ui.element.textContent).not.toContain("0.75 vCPU");
   expect(ui.element.querySelector(".history-chart")).toBeNull();
+});
+
+it("shows a compact no-data state when the selected period has no measurements", async () => {
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: consumption(),
+    [`${url}/history`]: withoutMeasurements(),
+  });
+  const history = section(ui.element, "Consumption history");
+  expect(history?.textContent).toContain("No measurements for this period.");
+  expect(history?.querySelector(".history-chart-grid")).toBeNull();
+  expect(history?.querySelector(".history-chart")).toBeNull();
+});
+
+it("requests the selected history period on demand", async () => {
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: consumption(),
+    [`${url}/history`]: consumption(true),
+  });
+  const historyRequests = () =>
+    ui.urls().filter((path) => path.includes("/resource-usage/history"));
+  expect(historyRequests()).toHaveLength(1);
+  expect(historyRequests()[0]).toContain("step_seconds=60");
+
+  await choose(ui.element, "Period", "6");
+  expect(historyRequests()).toHaveLength(2);
+  expect(historyRequests()[1]).toContain("step_seconds=300");
+});
+
+it("refreshes consumption history on demand beside the section", async () => {
+  const ui = await start(`applications/${appId}`, {
+    ...inventory,
+    [url]: consumption(),
+    [`${url}/history`]: consumption(true),
+  });
+  const history = section(ui.element, "Consumption history")!;
+  const historyRequests = () =>
+    ui.urls().filter((path) => path.includes("/resource-usage/history"));
+  expect(historyRequests()).toHaveLength(1);
+  expect(history.querySelector(".history-chart")).not.toBeNull();
+
+  await click(history, "Refresh history");
+  expect(historyRequests()).toHaveLength(2);
+  expect(history.querySelector(".history-chart")).not.toBeNull();
 });
 
 it("keeps unavailable remote instances explicit and rejects another app's history", async () => {
