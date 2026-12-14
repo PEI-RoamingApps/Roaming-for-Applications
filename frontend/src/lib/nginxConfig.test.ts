@@ -37,22 +37,22 @@ it('matches only the nine monitoring paths and the exact session path', () => {
 
 it('restricts methods, cookies, caching and upstream destinations', () => {
   expect(config.match(/if \(\$request_method != GET\) \{ return 405; \}/g)).toHaveLength(5)
-  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(7)
-  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(7)
-  expect(config.match(/proxy_cache off/g)).toHaveLength(7)
-  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(7)
+  expect(config.match(/proxy_set_header Cookie "oop_session=\$cookie_oop_session"/g)).toHaveLength(9)
+  expect(config.match(/proxy_pass_header Set-Cookie/g)).toHaveLength(9)
+  expect(config.match(/proxy_cache off/g)).toHaveLength(9)
+  expect(config.match(/add_header Cache-Control "private, no-store" always/g)).toHaveLength(9)
   expect(config).toContain('access_log off;')
   expect(config).toContain('server portal.oop.svc.cluster.local:80;')
   expect(config).toContain('proxy_pass http://portal_backend$uri$is_args$args;')
   expect(config).not.toContain('$request_uri')
   expect(config).toContain('location = /api { return 404; }')
-  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(7)
+  expect(config.match(/proxy_set_header Authorization ""/g)).toHaveLength(9)
 })
 
-it('opens only the developer reads, federation status, history, alerts, renewal and alert actions', () => {
+it('opens only the developer reads, usage notifications, federation status, history, alerts, renewal and alert actions', () => {
   const locations = [...config.matchAll(/location ~ "([^"]+)" \{([\s\S]*?)\n    \}/g)]
     .map(([, expression, body]) => ({ path: new RegExp(expression), body }))
-  expect(locations).toHaveLength(6)
+  expect(locations).toHaveLength(8)
   const applications = '/api/oeg/edge-application-management/v0.1alpha1'
   const developer = '/api/oeg/platform/v1/developer'
   const partners = '/api/oeg/platform/v1/federation/partners'
@@ -76,8 +76,16 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
     expect(match(path)).toHaveLength(1)
     expect(match(path)[0].body).toContain('$request_method != POST')
   }
-  const writeLocations = locations.filter(item => writes.some(path => item.path.test(path)))
-  expect(writeLocations).toHaveLength(2)
+  const subscriptions = `${developer}/usage-subscriptions`
+  const collection = match(subscriptions)
+  expect(collection).toHaveLength(1)
+  expect(collection[0].body).toContain('$request_method !~ ^(GET|POST)$')
+  const subscription = match(`${subscriptions}/${zone}`)
+  expect(subscription).toHaveLength(1)
+  expect(subscription[0].body).toContain('$request_method != DELETE')
+  const writePaths = [...writes, subscriptions, `${subscriptions}/${zone}`]
+  const writeLocations = locations.filter(item => writePaths.some(path => item.path.test(path)))
+  expect(writeLocations).toHaveLength(4)
   // Only the writes keep the port in Host: the Portal compares it with Origin.
   expect(locations.filter(item => item.body.includes('proxy_set_header Host $http_host;'))).toEqual(writeLocations)
   expect(config).not.toContain('proxy_set_header Origin')
@@ -87,6 +95,8 @@ it('opens only the developer reads, federation status, history, alerts, renewal 
     `${federations}/fed-ctx-1/zones`, `${federations}/fed-ctx-1/renew/extra`, `${federations}/../renew`,
     `${applications}/apps/${zone}`, `${applications}/clusters`, `${developer}/other`,
     `${developer}/notification-failures/`, `${developer}/notification-failures/${zone}`,
+    `${developer}/usage-subscriptions/`, `${developer}/usage-subscriptions/all`,
+    `${developer}/usage-subscriptions/${zone}/extra`,
     `${developer}/applications/all/resource-usage`, `${developer}/applications/${zone}/resource-usage/`,
     `${developer}/applications/${zone}/resource-usage/history/comparison`,
     `${developer}/applications/${zone}/resource-usage/history/extra`,

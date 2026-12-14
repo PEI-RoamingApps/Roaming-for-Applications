@@ -30,10 +30,14 @@ const operationTypes: Record<string, string> = {
   terminate: "Termination",
 };
 
+export function reasonText(reason: NotificationFailureReason | null, httpStatus: number | null) {
+  if (reason === "http_error" && httpStatus !== null)
+    return `Your endpoint answered HTTP ${httpStatus}.`;
+  return (reason && reasons[reason]) ?? reasons.failed;
+}
+
 export function notificationReason({ reason, http_status }: DeveloperNotificationFailure) {
-  if (reason === "http_error" && http_status !== null)
-    return `Your endpoint answered HTTP ${http_status}.`;
-  return reasons[reason] ?? reasons.failed;
+  return reasonText(reason, http_status);
 }
 
 export function NotificationFailures({
