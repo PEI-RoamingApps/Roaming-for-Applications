@@ -327,6 +327,75 @@ it("shows one application with its instances on each operator", async () => {
   expect(table("Instances")).toContain("Operator B");
 });
 
+it("groups the application context, freshness, and page actions in the detail header", async () => {
+  const { element } = await start("applications/app-video");
+  const header = element.querySelector("h1")?.closest("header");
+  expect(header?.textContent).toContain("Video");
+  expect(header?.textContent).toContain("Version 1.0");
+  expect(header?.textContent).toContain("Needs attention");
+  expect(header?.textContent).toContain("Up to date");
+  expect(header?.textContent).toContain("Updated");
+  expect(header?.querySelector('a[href="#/applications"]')?.textContent).toContain("Applications");
+
+  const actions = header?.querySelector('[role="group"][aria-label="Application actions"]');
+  expect(actions).not.toBeNull();
+  expect([...actions!.querySelectorAll("button")].map((button) => button.textContent?.trim())).toEqual(
+    ["Deploy", "Unregister Application", "Refresh"],
+  );
+  expect(header?.textContent).not.toContain("Refresh usage");
+  expect(header?.textContent).not.toContain("Refresh history");
+});
+
+it("keeps Unregister in the header described by its disabled prerequisite", async () => {
+  const { element } = await start("applications/app-shop");
+  const actions = element.querySelector('[role="group"][aria-label="Application actions"]');
+  const unregister = [...(actions?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === "Unregister Application",
+  ) as HTMLButtonElement | undefined;
+  expect(unregister?.disabled).toBe(true);
+  const describedBy = unregister?.getAttribute("aria-describedby") ?? "";
+  expect(describedBy).not.toBe("");
+  const explanation = element.querySelector(`#${describedBy}`);
+  expect(explanation?.textContent).toContain("Terminate all Instances and Deployments");
+  expect(actions?.contains(explanation)).toBe(true);
+});
+
+it("places a labelled Application totals summary before Instances and history after it", async () => {
+  const ui = await start(`applications/${appId}`, { ...inventory, [url]: consumption() });
+  const usage = section(ui.element, "Application consumption");
+  const instances = section(ui.element, "Instances");
+  const history = section(ui.element, "Consumption history");
+  const operations = section(ui.element, "Recent operations");
+  expect(usage).not.toBeNull();
+  expect(instances).not.toBeNull();
+  expect(history).not.toBeNull();
+  expect(operations).not.toBeNull();
+  expect(
+    usage!.compareDocumentPosition(instances!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    instances!.compareDocumentPosition(history!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    history!.compareDocumentPosition(operations!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+
+  const totals = usage!.querySelector('dl[aria-label="Application totals"]');
+  expect(totals?.textContent).toContain("CPU");
+  expect(totals?.textContent).toContain("Memory");
+  expect(totals?.textContent).toContain("0.75 vCPU");
+  expect(ui.table("Instances")).toContain("0.75 vCPU");
+
+  const usageRefresh = [...(usage?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === "Refresh usage",
+  );
+  const historyRefresh = [...(history?.querySelectorAll("button") ?? [])].find(
+    (button) => button.textContent === "Refresh history",
+  );
+  expect(usageRefresh).not.toBeUndefined();
+  expect(historyRefresh).not.toBeUndefined();
+});
+
 it.each(["applications/missing", "applications/%E0%A4%A"])(
   "handles an address with no such application: %s",
   async (hash) => {

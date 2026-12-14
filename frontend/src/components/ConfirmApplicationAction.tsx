@@ -14,6 +14,8 @@ export function ConfirmApplicationAction({
   confirmation,
   acceptedMessage,
   disabled = false,
+  describedBy,
+  triggerClassName = "secondary-button",
   onRun,
   onSettled,
 }: {
@@ -22,6 +24,9 @@ export function ConfirmApplicationAction({
   confirmation: string;
   acceptedMessage: string;
   disabled?: boolean;
+  /** Explains a disabled or risky action next to its trigger. */
+  describedBy?: string;
+  triggerClassName?: string;
   onRun: (signal: AbortSignal) => Promise<void>;
   onSettled: () => void;
 }) {
@@ -90,8 +95,9 @@ export function ConfirmApplicationAction({
     <div>
       <button
         type="button"
-        className="secondary-button"
+        className={triggerClassName}
         disabled={disabled}
+        aria-describedby={describedBy}
         onClick={() => setState({ kind: "confirming" })}
       >
         {label}

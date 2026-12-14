@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Group the Application name, version, health, data freshness, and page actions in a clear header.
-- [ ] Keep Deploy prominent and Unregister visually distinct and less prominent, preserving role restrictions, confirmation, disabled conditions, and the prerequisite explanation.
-- [ ] Keep page-level Refresh in the header; retain section-specific refresh capabilities as quieter controls beside their sections.
-- [ ] Show the compact Application-level CPU and memory summary before Instances; place consumption history and recent activity after Instances.
-- [ ] Preserve the distinction between Application totals and per-Instance readings, and preserve navigation back to the filtered Applications list.
-- [ ] Verify the detail hierarchy and action behavior through the existing Applications page integration seam.
+- [x] Group the Application name, version, health, data freshness, and page actions in a clear header.
+- [x] Keep Deploy prominent and Unregister visually distinct and less prominent, preserving role restrictions, confirmation, disabled conditions, and the prerequisite explanation.
+- [x] Keep page-level Refresh in the header; retain section-specific refresh capabilities as quieter controls beside their sections.
+- [x] Show the compact Application-level CPU and memory summary before Instances; place consumption history and recent activity after Instances.
+- [x] Preserve the distinction between Application totals and per-Instance readings, and preserve navigation back to the filtered Applications list.
+- [x] Verify the detail hierarchy and action behavior through the existing Applications page integration seam.

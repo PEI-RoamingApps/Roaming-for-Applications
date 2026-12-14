@@ -595,6 +595,30 @@
     opacity: .6;
   }
 
+  /* Destructive actions stay distinct from the primary action but quieter (§9.1). */
+  .quiet-danger-button {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    border-radius: .35rem;
+    padding-inline: .15rem;
+    color: #b91c1c;
+    font-size: .8125rem;
+    font-weight: 550;
+  }
+
+  .quiet-danger-button:hover {
+    color: #991b1b;
+    text-decoration: underline;
+  }
+
+  .quiet-danger-button:disabled {
+    color: #7f1d1d;
+    cursor: not-allowed;
+    opacity: .55;
+    text-decoration: none;
+  }
+
   /* Data state: icon + text + colour (docs/ui-principles.md §5.1, §6.1). */
   .data-status {
     margin-top: .25rem;

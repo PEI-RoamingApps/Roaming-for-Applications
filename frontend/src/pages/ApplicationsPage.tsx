@@ -290,7 +290,7 @@ function ApplicationDetails({
           </h2>
           <button
             type="button"
-            className="secondary-button"
+            className="text-button"
             onClick={usage.refresh}
             disabled={usage.loading || usage.refreshing || usage.checking}
           >
@@ -299,7 +299,7 @@ function ApplicationDetails({
         </div>
         <MonitoringStatus label="application consumption" endpoint={usage} />
         {totals && (
-          <dl className="metric-summary mt-3">
+          <dl className="metric-summary mt-3" aria-label="Application totals">
             {resourceKeys.map((metric) => (
               <div key={metric}>
                 <dt className="metric-title">{historicalMetrics[metric].name}</dt>
@@ -474,7 +474,15 @@ export function ApplicationsPage({ appId }: { appId: string }) {
     setDeploying(false);
   }, [appId]);
 
-  const header = (title: string, details: ReactNode, actions?: ReactNode) => (
+  const header = (
+    title: string,
+    details: ReactNode,
+    actions?: ReactNode,
+    {
+      actionsLabel,
+      statusLabel = "your applications",
+    }: { actionsLabel?: string; statusLabel?: string } = {},
+  ) => (
     <header className="page-header">
       <div>
         {appId && (
@@ -490,10 +498,14 @@ export function ApplicationsPage({ appId }: { appId: string }) {
             administrator for access.
           </p>
         ) : (
-          <MonitoringStatus label="your applications" endpoint={endpoint} />
+          <MonitoringStatus label={statusLabel} endpoint={endpoint} />
         )}
       </div>
-      <div className="flex flex-wrap items-start gap-2">
+      <div
+        className="flex flex-wrap items-start gap-2"
+        role={actionsLabel ? "group" : undefined}
+        aria-label={actionsLabel}
+      >
         {actions}
         <button
           type="button"
@@ -577,6 +589,9 @@ export function ApplicationsPage({ appId }: { appId: string }) {
     const partiallyCompleted = operations.some(
       (item) => item.operation_type === "deploy" && item.status === "PARTIALLY_COMPLETED",
     );
+    const unregisterBlocked =
+      selected !== undefined &&
+      (selected.instances.length > 0 || selected.deployments.length > 0);
     return (
       <>
         {header(
@@ -605,14 +620,14 @@ export function ApplicationsPage({ appId }: { appId: string }) {
                   label="Unregister Application"
                   confirmation={`Unregister ${selected.app.name}? Past operation history will remain available.`}
                   acceptedMessage="Unregistration requested. Refresh Applications to confirm the registration is gone."
-                  disabled={
-                    selected.instances.length > 0 || selected.deployments.length > 0 || deploying
-                  }
+                  disabled={unregisterBlocked || deploying}
+                  describedBy={unregisterBlocked ? "unregister-prerequisite" : undefined}
+                  triggerClassName="quiet-danger-button"
                   onRun={(signal) => unregisterApplication(selected.app.appId, signal)}
                   onSettled={endpoint.refresh}
                 />
-                {(selected.instances.length > 0 || selected.deployments.length > 0) && (
-                  <p className="mt-1 max-w-xs text-xs text-zinc-600">
+                {unregisterBlocked && (
+                  <p id="unregister-prerequisite" className="mt-1 max-w-xs text-xs text-zinc-600">
                     Terminate all Instances and Deployments, then wait until they are no longer
                     listed before unregistering.
                   </p>
@@ -620,6 +635,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
               </div>
             </>
           ) : null,
+          { actionsLabel: "Application actions", statusLabel: "this application" },
         )}
         {selected && (
           <>

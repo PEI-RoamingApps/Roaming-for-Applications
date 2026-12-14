@@ -63,7 +63,7 @@ export function ApplicationHistory({ summary }: { summary: ApplicationSummary })
         </h2>
         <button
           type="button"
-          className="secondary-button"
+          className="text-button"
           onClick={history.refresh}
           disabled={history.loading || history.refreshing || history.checking}
         >
