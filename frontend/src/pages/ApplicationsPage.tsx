@@ -408,7 +408,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
             {canManage && deploying && (
               <ApplicationDeployment
                 app={{ appId: selected.app.appId, name: selected.app.name }}
-                zones={data?.zones ?? []}
+                zones={data ? data.zones : null}
                 onAccepted={endpoint.refresh}
                 onCancel={() => setDeploying(false)}
               />
@@ -477,7 +477,7 @@ export function ApplicationsPage({ appId }: { appId: string }) {
       {registering ? (
         canManage && (
           <ApplicationRegistration
-            zones={data?.zones ?? []}
+            zones={data ? data.zones : null}
             onExit={() => {
               setRegistering(false);
               endpoint.refresh();

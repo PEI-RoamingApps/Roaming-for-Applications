@@ -13,6 +13,13 @@ import {
 import type { EdgeCloudZone } from "../types/developerApi";
 import { ApplicationDeployment } from "./ApplicationDeployment";
 
+const emptyNetworkInterface = (): NetworkInterfaceDraft => ({
+  interfaceId: "",
+  protocol: "TCP",
+  port: "",
+  visibilityType: "VISIBILITY_EXTERNAL",
+});
+
 const initialDraft = (): RegistrationDraft => ({
   name: "",
   version: "1.0.0",
@@ -26,14 +33,7 @@ const initialDraft = (): RegistrationDraft => ({
   components: [
     {
       componentName: "",
-      networkInterfaces: [
-        {
-          interfaceId: "",
-          protocol: "TCP",
-          port: "",
-          visibilityType: "VISIBILITY_EXTERNAL",
-        },
-      ],
+      networkInterfaces: [emptyNetworkInterface()],
     },
   ],
 });
@@ -52,7 +52,7 @@ export function ApplicationRegistration({
   onExit,
   onRegistered,
 }: {
-  zones: EdgeCloudZone[];
+  zones: EdgeCloudZone[] | null;
   onExit: () => void;
   onRegistered: () => void;
 }) {
@@ -157,7 +157,7 @@ export function ApplicationRegistration({
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className="primary-button" onClick={() => setDeploying(true)}>
-              Deploy now
+              Deploy
             </button>
             <button type="button" className="secondary-button" onClick={onExit}>
               Finish
@@ -486,12 +486,7 @@ export function ApplicationRegistration({
                       ...component,
                       networkInterfaces: [
                         ...component.networkInterfaces,
-                        {
-                          interfaceId: "",
-                          protocol: "TCP",
-                          port: "",
-                          visibilityType: "VISIBILITY_EXTERNAL",
-                        },
+                        emptyNetworkInterface(),
                       ],
                     })
                   }
@@ -525,14 +520,7 @@ export function ApplicationRegistration({
                   ...current.components,
                   {
                     componentName: "",
-                    networkInterfaces: [
-                      {
-                        interfaceId: "",
-                        protocol: "TCP",
-                        port: "",
-                        visibilityType: "VISIBILITY_EXTERNAL",
-                      },
-                    ],
+                    networkInterfaces: [emptyNetworkInterface()],
                   },
                 ],
               }))
@@ -541,6 +529,10 @@ export function ApplicationRegistration({
             Add component
           </button>
         </fieldset>
+
+        <div role="status" aria-live="polite" className="text-sm text-zinc-600">
+          {state === "submitting" ? "Registering the Application…" : ""}
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="primary-button" disabled={state === "submitting"}>

@@ -21,11 +21,11 @@ export function ApplicationDeployment({
   onCancel,
 }: {
   app: { appId: string; name: string };
-  zones: EdgeCloudZone[];
+  zones: EdgeCloudZone[] | null;
   onAccepted?: () => void;
   onCancel?: () => void;
 }) {
-  const options = deployableZones(zones);
+  const options = zones === null ? [] : deployableZones(zones);
   const [selected, setSelected] = useState<string[]>([]);
   const [state, setState] = useState<State>({ kind: "idle" });
   const pending = useRef(false);
@@ -102,7 +102,12 @@ export function ApplicationDeployment({
         <form className="mt-3" onSubmit={(event) => void submit(event)}>
           <fieldset>
             <legend className="text-sm font-medium">Zones</legend>
-            {options.length === 0 ? (
+            {zones === null ? (
+              <p className="mt-2 text-sm text-amber-900" role="status">
+                The Zone list could not be loaded. Refresh the page to try again, then choose where
+                to deploy.
+              </p>
+            ) : options.length === 0 ? (
               <p className="mt-2 text-sm text-zinc-600" role="status">
                 No active Zones are available right now. You can register the Application and deploy
                 later when a Zone is available.
@@ -126,6 +131,7 @@ export function ApplicationDeployment({
           </fieldset>
 
           <div role="status" aria-live="polite" className="mt-2 text-sm">
+            {state.kind === "submitting" && <p>Submitting the Deployment…</p>}
             {state.kind === "failed" && <p className="text-amber-900">{state.message}</p>}
           </div>
 

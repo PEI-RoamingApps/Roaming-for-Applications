@@ -41,8 +41,18 @@ const answers: Record<string, unknown> = {
   ],
   [`${eam}/deployments`]: [],
   [`${eam}/edge-cloud-zones`]: [
-    { edgeCloudZoneId: "zone-a", edgeCloudZoneName: "Aveiro", edgeCloudProvider: "Operator A" },
-    { edgeCloudZoneId: "zone-b", edgeCloudZoneName: "Porto", edgeCloudProvider: "Operator B" },
+    {
+      edgeCloudZoneId: "zone-a",
+      edgeCloudZoneName: "Aveiro",
+      edgeCloudProvider: "Operator A",
+      edgeCloudZoneStatus: "active",
+    },
+    {
+      edgeCloudZoneId: "zone-b",
+      edgeCloudZoneName: "Porto",
+      edgeCloudProvider: "Operator B",
+      edgeCloudZoneStatus: "active",
+    },
   ],
   [`${developerApi}/alerts`]: [
     {
@@ -549,7 +559,7 @@ it("deploys a just-registered Application to one Zone as an Instance", async () 
     ),
   ).toBe(false);
 
-  await click(ui.element, "Deploy now");
+  await click(ui.element, "Deploy");
   await check(ui.element, "Aveiro");
   await click(ui.element, "Deploy");
 
@@ -600,12 +610,14 @@ it("tells equal Zone names apart and leaves inactive Zones out", async () => {
         edgeCloudZoneName: "Aveiro",
         edgeCloudProvider: "Operator A",
         edgeCloudRegion: "Lisbon",
+        edgeCloudZoneStatus: "active",
       },
       {
         edgeCloudZoneId: "zone-b",
         edgeCloudZoneName: "Aveiro",
         edgeCloudProvider: "Operator B",
         edgeCloudRegion: "Porto",
+        edgeCloudZoneStatus: "active",
       },
       {
         edgeCloudZoneId: "zone-c",
@@ -613,12 +625,18 @@ it("tells equal Zone names apart and leaves inactive Zones out", async () => {
         edgeCloudProvider: "Operator C",
         edgeCloudZoneStatus: "inactive",
       },
+      {
+        edgeCloudZoneId: "zone-d",
+        edgeCloudZoneName: "Evora",
+        edgeCloudProvider: "Operator D",
+      },
     ],
   });
   await click(ui.element, "Deploy");
   expect(ui.element.textContent).toContain("Aveiro — Operator A · Lisbon");
   expect(ui.element.textContent).toContain("Aveiro — Operator B · Porto");
   expect(ui.element.textContent).not.toContain("Braga");
+  expect(ui.element.textContent).not.toContain("Evora");
 });
 
 it("explains an unconfirmed deployment without leaving the form", async () => {
@@ -649,6 +667,17 @@ it("says when no active Zone is available and keeps the Application registered",
   expect(ui.element.textContent).toContain("No active Zones are available right now.");
   expect(ui.element.querySelector('input[type="checkbox"]')).toBeNull();
   expect(ui.element.querySelector("h1")?.textContent).toBe("Video");
+});
+
+it("explains a failed Zone load separately from a successful empty Zone list", async () => {
+  const ui = await start("applications", {
+    [`${eam}/edge-cloud-zones`]: 503,
+    [`POST ${eam}/apps`]: { appId: registered.appId },
+  });
+  await registerMinimal(ui.element);
+  await click(ui.element, "Deploy");
+  expect(ui.element.textContent).toContain("The Zone list could not be loaded.");
+  expect(ui.element.textContent).not.toContain("No active Zones are available");
 });
 
 it("explains a partial Deployment without implying a rollback", async () => {

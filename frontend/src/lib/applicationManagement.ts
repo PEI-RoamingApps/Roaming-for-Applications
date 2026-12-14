@@ -285,9 +285,7 @@ export async function deployApplication(
 
 /** Active Zones a developer may choose, with enough context to tell equal names apart. */
 export function deployableZones(zones: EdgeCloudZone[]) {
-  const active = zones.filter(
-    (zone) => !zone.edgeCloudZoneStatus || zone.edgeCloudZoneStatus === "active",
-  );
+  const active = zones.filter((zone) => zone.edgeCloudZoneStatus === "active");
   const counts = new Map<string, number>();
   for (const zone of active)
     counts.set(zone.edgeCloudZoneName, (counts.get(zone.edgeCloudZoneName) ?? 0) + 1);
@@ -309,10 +307,9 @@ export function deployableZones(zones: EdgeCloudZone[]) {
 export function managementFailure(error: unknown, action: "register" | "deploy"): string {
   if (error instanceof MonitoringApiError) {
     if (error.status === 400 || error.status === 422) {
-      const detail = /^Monitoring request failed/.test(error.message) ? "" : error.message;
-      return detail
-        ? `The service rejected these details: ${detail}`
-        : "The service rejected these details. Check the values and try again.";
+      return action === "register"
+        ? "The service rejected these details. Check the values and try again."
+        : "The service rejected the deployment request. Check the selected Zones and try again.";
     }
     if (error.status === 409)
       return action === "register"
